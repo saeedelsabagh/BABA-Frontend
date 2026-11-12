@@ -1,0 +1,687 @@
+import { MuiInput, MuiSelect } from "./MuiControls.jsx";
+import NoteField from "./NoteField.jsx";
+import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
+
+import { Fragment, useMemo, useState } from "react";
+import {
+  Search,
+  Plus,
+  Trash2,
+  ShoppingCart,
+  Banknote,
+  Receipt,
+  CheckCircle2,
+  X,
+} from "lucide-react";
+
+const money = (value) =>
+  `${Number(value || 0).toLocaleString("en-US")} ج.م`;
+
+const normalizeSearch = (value = "") => String(value)
+  .normalize("NFKC")
+  .toLocaleLowerCase("ar-EG")
+  .replace(/[\u064B-\u065F\u0670]/g, "")
+  .replace(/[أإآ]/g, "ا")
+  .replace(/ى/g, "ي")
+  .trim();
+
+const paymentMethods = [
+  "نقدي",
+  "فودافون كاش",
+  "إنستا باي",
+  "تحويل بنكي",
+  "البريد المصري",
+];
+
+export default function RetailSales({
+  products = [],
+  warehouses = [],
+  customers = [],
+  customerPrices = [],
+  onCompleteSale,
+}) {
+  const [direction, setDirection] = useState("SALE");
+  const [search, setSearch] = useState("");
+  const [cart, setCart] = useState([]);
+  const [discount, setDiscount] = useState("0");
+  const [payments, setPayments] = useState([
+    { method: "نقدي", amount: "" },
+  ]);
+  const [saving, setSaving] = useState(false);
+const [customer, setCustomer] = useState("");
+const [phone, setPhone] = useState("");
+const [purchaseCustomerName, setPurchaseCustomerName] = useState("");
+const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
+  const [saleNotes, setSaleNotes] = useState("");
+  const fixedPriceCustomers = useMemo(
+    () => customers.filter((row) => row.category === "BIG_WHOLESALE" && row.hasFixedPrices),
+    [customers],
+  );
+  const purchasePriceFor = (productId) => customerPrices.find(
+    (row) => String(row.customerId) === String(purchaseCustomerId)
+      && String(row.productId) === String(productId),
+  )?.price;
+  const matchedPurchaseCustomer = fixedPriceCustomers.find(
+    (row) => String(row.id) === String(purchaseCustomerId),
+  );
+  const availableProducts = useMemo(() => {
+    const term = normalizeSearch(search);
+    if (direction === "PURCHASE") {
+      if (!purchaseCustomerId) return [];
+      return warehouses.flatMap((warehouse) => products.map((product) => {
+        const stock = (warehouse.stockItems || []).find((row) => String(row.productId) === String(product.id));
+        const fixedPrice = customerPrices.find((row) => String(row.customerId) === String(purchaseCustomerId) && String(row.productId) === String(product.id))?.price;
+        return {
+          ...product,
+          id: `${product.id}:${warehouse.id}`,
+          productId: product.id,
+          warehouseId: warehouse.id,
+          warehouseName: warehouse.name,
+          quantity: Number(stock?.quantity || 0),
+          purchaseUnitPrice: fixedPrice == null ? null : Number(fixedPrice),
+        };
+      })).filter((product) => product.purchaseUnitPrice !== null && normalizeSearch(`${product.name} ${product.code || ""}`).includes(term));
+    }
+    return warehouses.flatMap((warehouse) => (warehouse.stockItems || [])
+      .filter((stock) => Number(stock.quantity) > 0)
+      .map((stock) => {
+        const product = products.find((item) => item.id === stock.productId);
+        return product ? {
+          ...product,
+          id: `${product.id}:${warehouse.id}`,
+          productId: product.id,
+          warehouseId: warehouse.id,
+          warehouseName: warehouse.name,
+          quantity: Number(stock.quantity),
+        } : null;
+      })
+      .filter((product) => product && normalizeSearch(`${product.name} ${product.code || ""}`).includes(term))
+    );
+  }, [products, warehouses, search, direction, purchaseCustomerId, customerPrices]);
+  const subtotal = cart.reduce(
+    (sum, item) => sum + item.price * item.quantity,
+    0,
+  );
+
+  const discountAmount = Math.min(
+    subtotal,
+    Math.max(0, Number(discount) || 0),
+  );
+
+  const total = Math.max(0, subtotal - discountAmount);
+
+  const paid = payments.reduce(
+    (sum, payment) =>
+      sum + Math.max(0, Number(payment.amount) || 0),
+    0,
+  );
+
+  const remaining = Math.max(0, total - paid);
+  const overpaid = Math.max(0, paid - total);
+
+  const addProduct = (product) => {
+    const price = Number(direction === "PURCHASE"
+      ? product.purchaseUnitPrice ?? 0
+      : product.retailPrice ?? product.price ?? 0);
+    const stock = Number(product.quantity || 0);
+    setCart((previous) => {
+      const existing = previous.find((item) => item.id === product.id);
+      if (existing) {
+        if (direction === "SALE" && existing.quantity >= stock) {
+          alert("الكمية المطلوبة غير متاحة في المخزون.");
+          return previous;
+        }
+        return previous.map((item) => item.id === product.id
+          ? { ...item, quantity: item.quantity + 1 }
+          : item);
+      }
+      return [...previous, {
+        id: product.id,
+        productId: product.productId,
+        warehouseId: product.warehouseId,
+        warehouseName: product.warehouseName,
+        name: product.name,
+        price,
+        quantity: 1,
+        stock,
+      }];
+    });
+  };
+  const updateQuantity = (id, value) => {
+    const quantity = Number(value);
+    const item = cart.find((row) => row.id === id);
+
+    if (!item) return;
+
+    if (!Number.isInteger(quantity) || quantity < 1) {
+      return;
+    }
+
+    if (direction === "SALE" && quantity > item.stock) {
+      alert("الكمية أكبر من المتاح في المخزون.");
+      return;
+    }
+
+    setCart((previous) =>
+      previous.map((row) =>
+        row.id === id ? { ...row, quantity } : row,
+      ),
+    );
+  };
+
+  const updatePayment = (index, field, value) => {
+    setPayments((previous) =>
+      previous.map((payment, i) =>
+        i === index
+          ? { ...payment, [field]: value }
+          : payment,
+      ),
+    );
+  };
+
+  const addPayment = () => {
+    setPayments((previous) => [
+      ...previous,
+      { method: "فودافون كاش", amount: "" },
+    ]);
+  };
+
+  const removePayment = (index) => {
+    setPayments((previous) =>
+      previous.filter((_, i) => i !== index),
+    );
+  };
+
+  const completeSale = async () => {
+    if (!cart.length) {
+      alert("أضف صنفًا واحدًا على الأقل.");
+      return;
+    }
+
+    if (direction === "PURCHASE" && !purchaseCustomerId) {
+      alert("اكتب واختر العميل الذي تشتري منه أولًا.");
+      return;
+    }
+
+    if (discountAmount > subtotal) {
+      alert("الخصم لا يمكن أن يتجاوز إجمالي الأصناف.");
+      return;
+    }
+
+    if (direction === "SALE" && overpaid > 0) {
+      alert("المبلغ المدفوع أكبر من صافي الفاتورة.");
+      return;
+    }
+
+    if (direction === "SALE" && paid < total) {
+      alert("المبلغ المدفوع أكبر من صافي الفاتورة.");
+      return;
+    }
+
+    if (typeof onCompleteSale !== "function") {
+      alert(
+        "الواجهة جاهزة، لكن لازم توصيل دالة حفظ البيع بالمشروع.",
+      );
+      return;
+    }
+
+    const sale = {
+      id: Date.now(),
+      date: new Date().toISOString().slice(0, 10),
+      type: direction === "PURCHASE" ? "شراء" : "قطاعي",
+      direction,
+      purchaseCustomerId: direction === "PURCHASE" ? Number(purchaseCustomerId) : null,
+      purchaseCustomerName: direction === "PURCHASE" ? matchedPurchaseCustomer?.name : null,
+      items: cart.map((item) => ({
+        productId: item.productId,
+        warehouseId: item.warehouseId,
+        name: item.name,
+        quantity: item.quantity,
+        price: item.price,
+        total: item.price * item.quantity,
+      })),
+      subtotal,
+      discount: discountAmount,
+      total,
+      payments: direction === "PURCHASE" ? [] : payments
+        .filter((payment) => Number(payment.amount) > 0)
+        .map((payment) => ({
+          method: payment.method,
+          amount: Number(payment.amount),
+        })),
+      paid,
+      remaining: total - paid,
+    };
+
+    try {
+      setSaving(true);
+
+      await onCompleteSale(sale);
+
+      setCart([]);
+      setDiscount("0");
+      setPayments([{ method: "نقدي", amount: "" }]);
+      setSaleNotes("");
+
+      alert(direction === "PURCHASE" ? "تم تسجيل فاتورة الشراء وإضافة الكميات للمخزون." : "تم تسجيل البيع بنجاح.");
+    } catch (error) {
+      console.error(error);
+      alert(direction === "PURCHASE" ? "حصل خطأ أثناء تسجيل الشراء." : "حصل خطأ أثناء تسجيل البيع.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="page-stack retail-sales-page" dir="rtl">
+      <div className="page-heading retail-sales-heading">
+        <div>
+          <p className="eyebrow">{direction === "PURCHASE" ? "المشتريات" : "المبيعات"}</p>
+          <h1>{direction === "PURCHASE" ? "فاتورة شراء" : "البيع القطاعي"}</h1>
+          <p className="muted">
+            {direction === "PURCHASE" ? "إضافة الأصناف للمخزون بسعر الشراء المسجل." : "بيع سريع للعملاء داخل المحل."}
+          </p>
+        </div>
+
+        <div className="row-actions retail-sales-cart-count">
+          <ShoppingCart size={24} />
+          <strong>{cart.length} أصناف</strong>
+        </div>
+      </div>
+
+      <label className="retail-direction-field">
+        اتجاه الفاتورة
+        <MuiSelect value={direction} onChange={(event) => {
+          setDirection(event.target.value);
+          setCart([]);
+          setSearch("");
+          setDiscount("0");
+        }}>
+          <option value="SALE">بيع — خصم من المخزون</option>
+          <option value="PURCHASE">شراء — إضافة للمخزون</option>
+        </MuiSelect>
+      </label>
+      {direction === "PURCHASE" && <label className="retail-purchase-customer-field">
+        العميل الذي تشتري منه
+        <MuiInput
+          value={purchaseCustomerName}
+          list="retail-purchase-fixed-price-customers"
+          placeholder="اكتب اسم عميل الجملة الكبير"
+          onChange={(event) => {
+            const value = event.target.value;
+            const match = fixedPriceCustomers.find((row) => normalizeSearch(row.name) === normalizeSearch(value));
+            setPurchaseCustomerName(value);
+            setPurchaseCustomerId(match ? String(match.id) : "");
+            setCart([]);
+            setSearch("");
+          }}
+          aria-label="العميل الذي تشتري منه"
+        />
+        <datalist id="retail-purchase-fixed-price-customers">
+          {fixedPriceCustomers.map((row) => <option key={row.id} value={row.name} />)}
+        </datalist>
+      </label>}
+
+      <div className="retail-sales-grid">
+        {/* اختيار الأصناف */}
+        <section className="panel retail-products-panel">
+          <div className="panel-heading retail-sales-panel-heading">
+            <div>
+              <h2>
+                <Search size={20} />
+                اختيار الأصناف
+              </h2>
+              <p className="muted">
+                {direction === "PURCHASE"
+                  ? `أسعار الشراء الثابتة المسجلة لدى ${matchedPurchaseCustomer?.name || "العميل"}.`
+                  : "اكتب اسم الصنف أو الكود للبحث فورًا وإضافته إلى الفاتورة."}
+              </p>
+            </div>
+          </div>
+
+          <label className="local-search retail-products-search">
+            <Search size={19} />
+
+            <MuiInput
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="اكتب اسم الصنف أو الكود للبحث فورًا..."
+              aria-label="البحث عن صنف بالاسم أو الكود"
+            />
+            {search && <Button type="button" className="small-icon" title="مسح البحث" aria-label="مسح البحث" onClick={() => setSearch("")}><X size={17} /></Button>}
+          </label>
+
+          <div className="retail-products-list">
+            {availableProducts.map((product) => {
+              const price = Number(
+                product.retailPrice ??
+                  product.retail_price ??
+                  product.sectorPrice ??
+                  product.price ??
+                  0,
+              );
+
+              const stock = Number(
+                product.quantity ?? product.stock ?? 0,
+              );
+
+              return (
+                <div
+                  key={product.id}
+                  className="retail-product-item"
+                >
+                  <div className="retail-product-info">
+                    <strong>{product.name}</strong>
+                    <span className="muted">{product.warehouseName}</span>
+
+                    <div className="muted retail-product-meta">
+                      <span>{money(direction === "PURCHASE" ? product.purchaseUnitPrice : price)}</span>
+                      {direction === "SALE" && <span>المتاح: {stock}</span>}
+                    </div>
+                  </div>
+
+                  <Button
+                    type="button"
+                    className="btn-primary retail-add-product"
+                    disabled={direction === "SALE" && stock < 1}
+                    onClick={() => addProduct(product)}
+                  >
+                    <Plus size={18} />
+                    إضافة
+                  </Button>
+                </div>
+              );
+            })}
+
+            {!availableProducts.length && (
+              <div className="empty-state retail-products-empty">
+                <PackageEmpty />
+                لا توجد أصناف مطابقة للبحث.
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* سلة البيع والحسابات */}
+        <section className="panel retail-invoice-panel">
+          <div className="panel-heading retail-sales-panel-heading">
+            <div>
+              <h2>
+                <Receipt size={20} />
+                {direction === "PURCHASE" ? "فاتورة الشراء" : "فاتورة البيع"}
+              </h2>
+              <p className="muted">
+                راجع الكميات والأسعار قبل تأكيد البيع.
+              </p>
+            </div>
+          </div>
+
+          <div className="table-scroll retail-cart-table-scroll">
+            <Table className="retail-cart-table">
+              <TableHead>
+                <TableRow>
+                  <TableCell>الصنف</TableCell>
+                  <TableCell>الكمية</TableCell>
+                  <TableCell>سعر الوحدة</TableCell>
+                  <TableCell>الإجمالي</TableCell>
+                  <TableCell></TableCell>
+                </TableRow>
+              </TableHead>
+
+              <TableBody>
+                {cart.map((item) => (
+                  <Fragment key={item.id}><TableRow>
+                    <TableCell>
+                      <strong>{item.name}</strong>
+                    </TableCell>
+
+                    <TableCell>
+                      <MuiInput
+                        className="retail-quantity-input"
+                        type="number"
+                        min="1"
+                        max={item.stock}
+                        value={item.quantity}
+                        onChange={(event) =>
+                          updateQuantity(
+                            item.id,
+                            event.target.value,
+                          )
+                        }
+                        aria-label={`كمية ${item.name}`}
+                      />
+                    </TableCell>
+
+                    <TableCell>
+                      <strong className="retail-fixed-unit-price" aria-label={`سعر الوحدة ${item.name}`}>
+                        {money(item.price)}
+                      </strong>
+                    </TableCell>
+
+                    <TableCell>
+                      <strong>
+                        {money(item.price * item.quantity)}
+                      </strong>
+                    </TableCell>
+
+                    <TableCell>
+                      <Button
+                        type="button"
+                        className="small-icon danger-icon"
+                        aria-label={`سعر ${item.name}`}
+                        title="حذف الصنف"
+                        onClick={() =>
+                          setCart((previous) =>
+                            previous.filter(
+                              (row) => row.id !== item.id,
+                            ),
+                          )
+                        }
+                      >
+                        <Trash2 size={18} />
+                      </Button>
+                    </TableCell>
+                  </TableRow><TableRow className="note-table-row"><TableCell colSpan={5}><NoteField compact label={`ملاحظة الصنف: ${item.name}`} value={item.notes} onChange={(event) => setCart((rows) => rows.map((row) => row.id === item.id ? { ...row, notes: event.target.value } : row))} /></TableCell></TableRow></Fragment>
+                ))}
+
+                {!cart.length && (
+                  <TableRow>
+                    <TableCell colSpan={5}>
+                      <div className="empty-state">
+                        أضف الأصناف لبدء {direction === "PURCHASE" ? "الشراء" : "البيع"}.
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+
+          {/* الإجمالي والخصم */}
+          <div className="retail-calculations">
+            <div className="retail-calculation-row">
+              <span>إجمالي الأصناف</span>
+              <strong>{money(subtotal)}</strong>
+            </div>
+
+            <label className="retail-discount-field">
+              الخصم (جنيه)
+
+              <MuiInput
+                type="number"
+                min="0"
+                max={subtotal}
+                step="0.01"
+                value={discount}
+                onChange={(event) =>
+                  setDiscount(event.target.value)
+                }
+                placeholder="اكتب قيمة الخصم المتفق عليها"
+              />
+            </label>
+
+            <div className="retail-calculation-row retail-discount-row">
+              <span>قيمة الخصم</span>
+              <strong>{money(discountAmount)}</strong>
+            </div>
+
+            <div className="retail-net-total">
+              <strong>صافي الفاتورة</strong>
+              <strong>{money(total)}</strong>
+            </div>
+          </div>
+
+          <NoteField label="ملاحظات الفاتورة" value={saleNotes} onChange={(event) => setSaleNotes(event.target.value)} rows={3} />
+
+          {/* تقسيم الدفع */}
+          <div className="retail-payments-section">
+            {direction === "SALE" && <>
+            <div className="retail-payments-heading">
+              <Banknote size={21} />
+              <h3>طرق الدفع</h3>
+            </div>
+
+            <div className="retail-payments-list">
+              {payments.map((payment, index) => (
+                <div
+                  className="retail-payment-row"
+                  key={index}
+                >
+                  <MuiSelect
+                    value={payment.method}
+                    onChange={(event) =>
+                      updatePayment(
+                        index,
+                        "method",
+                        event.target.value,
+                      )
+                    }
+                    aria-label="طريقة الدفع"
+                  >
+                    {paymentMethods.map((method) => (
+                      <option key={method} value={method}>
+                        {method}
+                      </option>
+                    ))}
+                  </MuiSelect>
+
+                  <MuiInput
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={payment.amount}
+                    placeholder="المبلغ"
+                    onChange={(event) =>
+                      updatePayment(
+                        index,
+                        "amount",
+                        event.target.value,
+                      )
+                    }
+                    aria-label="مبلغ الدفع"
+                  />
+
+                  <Button
+                    type="button"
+                    className="small-icon danger-icon"
+                    disabled={payments.length === 1}
+                    onClick={() => removePayment(index)}
+                    aria-label="حذف طريقة الدفع"
+                    title="حذف طريقة الدفع"
+                  >
+                    <Trash2 size={17} />
+                  </Button>
+                </div>
+              ))}
+
+              <Button
+                type="button"
+                className="btn-secondary retail-add-payment"
+                onClick={addPayment}
+              >
+                <Plus size={18} />
+                إضافة طريقة دفع
+              </Button>
+            </div>
+
+            <div className="retail-payment-summary">
+              <div className="retail-calculation-row">
+                <span>إجمالي المدفوع</span>
+                <strong>{money(paid)}</strong>
+              </div>
+
+              <div
+                className={`retail-calculation-row ${
+                  remaining > 0
+                    ? "retail-remaining"
+                    : "retail-paid-in-full"
+                }`}
+              >
+                <span>المتبقي</span>
+                <strong>{money(remaining)}</strong>
+              </div>
+
+<div className="retail-form-field">
+  <label htmlFor="customerName">اسم العميل</label>
+  <MuiInput
+    id="customerName"
+    type="text"
+    name="customer"
+    placeholder="اكتب اسم العميل"
+    value={customer}
+    onChange={(e) => setCustomer(e.target.value)}
+    required
+  />
+</div>
+
+<div className="retail-form-field">
+  <label htmlFor="customerPhone">رقم تليفون العميل</label>
+  <MuiInput
+    id="customerPhone"
+    type="tel"
+    name="phone"
+    placeholder="مثال: 01012345678"
+    value={phone}
+    onChange={(e) => setPhone(e.target.value)}
+    dir="ltr"
+    autoComplete="tel"
+  />
+</div>
+
+              {overpaid > 0 && (
+                <p className="retail-overpaid-warning">
+                  المبلغ المدفوع أكبر من قيمة الفاتورة.
+                </p>
+              )}
+            </div>
+            </>}
+
+              <Button
+                type="button"
+                className="btn-primary retail-confirm-sale"
+                disabled={
+                  saving ||
+                  !cart.length ||
+                  (direction === "SALE" && (paid !== total || overpaid > 0))
+                }
+                onClick={completeSale}
+              >
+                <CheckCircle2 size={20} />
+                {saving ? "جارٍ الحفظ..." : direction === "PURCHASE" ? "تأكيد الشراء" : "تأكيد البيع"}
+              </Button>
+            </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+function PackageEmpty() {
+  return <ShoppingCart size={22} />;
+}
+
+
+
+
+

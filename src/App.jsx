@@ -1,0 +1,548 @@
+import { Button } from "@mui/material";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  LayoutDashboard,
+  Users,
+  Package,
+  Factory,
+  Tags,
+  ReceiptText,
+  ArrowLeftRight,
+  ChartNoAxesCombined,
+  Search,
+  Bell,
+  ChevronDown,
+  Menu,
+  ShoppingCart,
+  Plus,
+  LogOut,
+  RotateCcw,
+  ClipboardList,
+} from "lucide-react";
+
+import Dashboard from "./components/Dashboard.jsx";
+import Customers from "./components/Customers.jsx";
+import CustomerPage from "./components/CustomerPage.jsx";
+import CustomerInvoices from "./components/CustomerInvoices.jsx";
+import CustomerTransactions from "./components/CustomerTransactions.jsx";
+import ProductsPage from "./components/ProductsPage.jsx";
+import FixedPrices from "./components/FixedPrices.jsx";
+import AllInvoices from "./components/AllInvoices.jsx";
+import DraftInvoices from "./components/DraftInvoices.jsx";
+import InvoiceCreate from "./components/InvoiceCreate";
+import Transactions from "./components/Transactions.jsx";
+import RetailSales from "./components/Sales.jsx";
+import RetailSalesInvoices from "./components/RetailSalesInvoice.jsx";
+import ExternalManufacturing from "./components/ExternalManufacturing.jsx";
+import ReturnsWaste from "./components/ReturnsWaste.jsx";
+import StockMovements from "./components/StockMovements.jsx";
+import { api } from "./api/baba.js";
+import { createTransaction, updateTransaction, updateCustomerTransaction, listCustomerTransactions, createCustomerTransaction } from "./api/transactions.js";
+
+const nav = [
+  ["الرئيسية", "dashboard", LayoutDashboard],
+  ["العملاء", "customers", Users],
+  ["المخازن", "warehouses", Package],  ["حركات المخزون", "stock-movements", ClipboardList],
+  ["المرتجعات", "returns-waste", RotateCcw],
+
+  ["التصنيع", "external-manufacturing", Factory],
+  ["فواتير الجمله", "invoices", ReceiptText],
+  ["المسودات", "draft-invoices", ReceiptText],
+  ["إضافة فاتورة", "invoice-create", Plus],
+  ["المعاملات", "transactions", ArrowLeftRight],
+  ["اضافه فاتوره", "retail-sales", ShoppingCart],
+  ["فواتير القطاعي", "retail-sales-invoices", ReceiptText],
+  ["تسجيل الخروج", "logout", LogOut],
+];
+
+const customerPageKeys = ["customer-detail", "customer-prices", "customer-invoices", "customer-transactions"];
+const validPageKeys = new Set([...nav.map(([, key]) => key), ...customerPageKeys]);
+const readSavedPage = () => {
+  try {
+    const saved = localStorage.getItem("baba.activePage");
+    return validPageKeys.has(saved) ? saved : "dashboard";
+  } catch { return "dashboard"; }
+};
+const readSavedCustomerId = () => {
+  try { return localStorage.getItem("baba.activeCustomerId") || ""; }
+  catch { return ""; }
+};
+
+export default function App() {
+  const [page, setPage] = useState(readSavedPage);
+  const [selectedCustomer, setSelectedCustomer] = useState(null);
+  const [selectedCustomerId, setSelectedCustomerId] = useState(readSavedCustomerId);
+  const [invoiceForCustomer, setInvoiceForCustomer] = useState(() => {
+    try { return localStorage.getItem("baba.invoiceForCustomer") === "true"; }
+    catch { return false; }
+  });
+  const [pricesCustomer, setPricesCustomer] = useState(null);
+  const [focusedInvoiceId, setFocusedInvoiceId] = useState(null);
+  const [mobileNav, setMobileNav] = useState(false);
+
+  const [customerInvoiceSummary, setCustomerInvoiceSummary] = useState(null);
+  const [operationInvoices, setOperationInvoices] = useState([]);
+  const [warehouses, setWarehouses] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [customerPrices, setCustomerPrices] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+  const [returnsWaste, setReturnsWaste] = useState([]);
+  const [dashboardSummary, setDashboardSummary] = useState(null);
+  const [invoicePaymentSummary, setInvoicePaymentSummary] = useState({});
+  const [customerTransactions, setCustomerTransactions] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const initialLoadStarted = useRef(false);
+
+  const refreshData = useCallback(async () => {
+    setLoading(true);
+    setLoadError("");
+    try {
+      const needsProducts = ["retail-sales", "warehouses", "stock-movements", "external-manufacturing", "returns-waste", "customer-prices", "prices", "invoice-create", "retail-sales-invoices", "customer-invoices"].includes(page);
+      const needsWarehouses = ["retail-sales", "warehouses", "stock-movements", "external-manufacturing", "returns-waste", "customer-prices", "prices", "invoice-create"].includes(page);
+      const needsStocks = ["retail-sales", "warehouses", "external-manufacturing", "returns-waste", "customer-prices", "prices", "invoice-create"].includes(page);
+      const needsCustomers = ["retail-sales", "returns-waste", "customer-prices", "prices", "invoice-create", "transactions"].includes(page);
+      const needsProductPrices = ["retail-sales", "warehouses", "invoice-create"].includes(page);
+      const needsCustomerPrices = ["retail-sales", "customer-prices", "prices", "invoice-create"].includes(page);
+      const needsOperations = page === "invoices";
+
+      const [productRows, warehouseRows, productPriceRows, customerPriceRows, customerPage, operations, summary] = await Promise.all([
+        needsProducts ? api.products.list() : Promise.resolve(null),
+        needsWarehouses ? api.warehouses.list() : Promise.resolve(null),
+        needsProductPrices ? api.productPrices.list() : Promise.resolve([]),
+        needsCustomerPrices ? api.customerPrices.list() : Promise.resolve(null),
+        needsCustomers ? api.customers.page({ page: 0, size: 100 }) : Promise.resolve(null),
+        needsOperations ? api.returnsWaste.list() : Promise.resolve(null),
+        page === "dashboard" ? api.dashboard.summary() : Promise.resolve(null),
+      ]);
+
+      if (productRows) {
+        const nextProducts = productRows.map((product) => {
+          const mediumPrice = productPriceRows.find((price) => price.productId === product.id && price.category === "MEDIUM_WHOLESALE");
+          const smallPrice = productPriceRows.find((price) => price.productId === product.id && price.category === "SMALL_WHOLESALE");
+          return {
+            ...product,
+            unit: product.unit || "قطعة",
+            wholesalePrice: Number(mediumPrice?.price ?? product.wholesalePrice ?? 0),
+            retailPrice: Number(smallPrice?.price ?? product.wholesalePrice ?? 0),
+            price: Number(mediumPrice?.price ?? product.wholesalePrice ?? 0),
+          };
+        });
+        setProducts(nextProducts);
+      }
+      if (warehouseRows) {
+        const stockRows = needsStocks
+          ? await Promise.all(warehouseRows.map((warehouse) => api.warehouses.stocks(warehouse.id)))
+          : warehouseRows.map(() => []);
+        setWarehouses(warehouseRows.map((warehouse, index) => {
+          const rows = stockRows[index] || [];
+          return { ...warehouse, stockItems: rows, stock: Object.fromEntries(rows.map((row) => [row.productId, row.quantity])) };
+        }));
+      }
+      if (customerPage) setCustomers(customerPage.content || []);
+      if (customerPriceRows) setCustomerPrices(customerPriceRows.map((price) => ({
+        ...price, customer: price.customerName, product: price.productName,
+      })));
+      if (summary) setDashboardSummary(summary);
+      if (needsOperations) {
+        const returnInvoices = operations.filter((operation) => operation.type === "RETURN" || operation.type === "WASTE").map((operation) => ({
+          id: `return-${operation.id}`, invoiceNumber: operation.operationNumber, isReturn: true, isWaste: operation.type === "WASTE",
+          direction: "RETURN", type: operation.invoiceType || "SMALL_WHOLESALE", status: "CONFIRMED",
+          customerId: operation.customerId, customer: operation.customerName || (operation.type === "WASTE" ? "تالف داخلي" : "عميل قطاعي"),
+          customerName: operation.customerName || "", date: operation.operationDate,
+          createdAt: `${operation.operationDate}T00:00:00`, total: operation.type === "WASTE" && operation.customerId ? Number(operation.soldUnitPrice || 0) * Number(operation.quantity || 0) : Number(operation.totalValue || 0), paid: 0, discount: 0,
+          notes: operation.notes || "", items: [{ id: `return-item-${operation.id}`, productId: operation.productId,
+            warehouseId: operation.warehouseId, name: operation.productName, productName: operation.productName,
+            qty: Number(operation.quantity || 0), quantity: Number(operation.quantity || 0),
+            price: operation.customerId ? Number(operation.soldUnitPrice || 0) : Number(operation.totalValue || 0) / Math.max(1, Number(operation.quantity || 0)), unitPrice: operation.customerId ? Number(operation.soldUnitPrice || 0) : Number(operation.totalValue || 0) / Math.max(1, Number(operation.quantity || 0)),
+            lineTotal: operation.type === "WASTE" && operation.customerId ? Number(operation.soldUnitPrice || 0) * Number(operation.quantity || 0) : Number(operation.totalValue || 0), discount: 0, notes: operation.notes || "" }],
+        }));
+        setOperationInvoices(returnInvoices.sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))));
+      }
+      if (page === "transactions") setTransactions([]);
+      if (page === "dashboard") setInvoicePaymentSummary({});
+
+      const customerContextActive = customerPageKeys.includes(page)
+        || (page === "invoice-create" && invoiceForCustomer);
+      const customerIdToRefresh = customerContextActive
+        ? selectedCustomer?.id || selectedCustomerId
+        : null;
+      if (customerIdToRefresh) {
+        const refreshedCustomer = await api.customers.get(customerIdToRefresh).catch(() => null);
+        if (refreshedCustomer) {
+          setSelectedCustomer(refreshedCustomer);
+          setSelectedCustomerId(String(refreshedCustomer.id));
+          setPricesCustomer((current) => current?.id === refreshedCustomer.id ? refreshedCustomer : current);
+          if (["customer-detail", "customer-transactions"].includes(page)) {
+            setCustomerTransactions(await listCustomerTransactions(refreshedCustomer.id));
+          }
+          if (["customer-detail", "customer-invoices"].includes(page)) {
+            setCustomerInvoiceSummary(await api.invoices.customerSummary(refreshedCustomer.id));
+          }
+        } else {
+          setSelectedCustomer(null);
+          setSelectedCustomerId("");
+          setPricesCustomer(null);
+          setCustomerTransactions([]);
+          setCustomerInvoiceSummary(null);
+        }
+      }
+    } catch (error) {
+      console.error("Could not load backend data", error);
+      setLoadError(error.message || "تعذر الاتصال بالخادم. تأكد من تشغيل الباك إند وحاول مرة أخرى.");
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedCustomer?.id, selectedCustomerId, page, invoiceForCustomer]);
+
+  useEffect(() => {
+    if (!initialLoadStarted.current) {
+      initialLoadStarted.current = true;
+      refreshData();
+    } else refreshData();
+  }, [page, refreshData]);
+  useEffect(() => {
+    try { localStorage.setItem("baba.activePage", page); } catch { /* storage may be unavailable */ }
+  }, [page]);
+  useEffect(() => {
+    try {
+      if (selectedCustomerId) localStorage.setItem("baba.activeCustomerId", selectedCustomerId);
+      else localStorage.removeItem("baba.activeCustomerId");
+    } catch { /* storage may be unavailable */ }
+  }, [selectedCustomerId]);
+  useEffect(() => {
+    try { localStorage.setItem("baba.invoiceForCustomer", String(invoiceForCustomer)); }
+    catch { /* storage may be unavailable */ }
+  }, [invoiceForCustomer]);
+  useEffect(() => {
+    if (!loading && customerPageKeys.includes(page) && !selectedCustomer) setPage("customers");
+  }, [loading, page, selectedCustomer]);
+  const addTransaction = async (payload, receiptFile) => {
+    const savedTransaction = await createTransaction(payload, receiptFile);
+    setTransactions((previous) => [savedTransaction, ...previous]);
+    await refreshData();
+    return savedTransaction;
+  };
+  const editTransaction = async (id, payload, receiptFile) => {
+    const saved = await updateTransaction(id, payload, receiptFile);
+    await refreshData();
+    return saved;
+  };
+  const editCustomerTransaction = async (customerId, id, payload, receiptFile) => {
+    const saved = await updateCustomerTransaction(customerId, id, payload, receiptFile);
+    await refreshData();
+    return saved;
+  };
+  const removeTransaction = async (id, customerId = null) => {
+    await api.transactions.remove(id, customerId);
+    await refreshData();
+  };
+  const openCustomer = (customer, destination) => {
+    setSelectedCustomer(customer);
+    setSelectedCustomerId(String(customer.id));
+    setCustomerInvoiceSummary(null);
+    if (destination === "prices") {
+      setPricesCustomer(customer);
+      setPage("customer-prices");
+    } else {
+      setPage("customer-detail");
+    }
+  };
+
+  const openInvoiceEditor = async (invoice) => {
+    setFocusedInvoiceId(invoice.id);
+    if (invoice.customerId) {
+      try {
+        const customer = customers.find((row) => String(row.id) === String(invoice.customerId))
+          || await api.customers.get(invoice.customerId);
+        setSelectedCustomer(customer);
+        setSelectedCustomerId(String(customer.id));
+        setPage("customer-invoices");
+      } catch (error) {
+        alert(error.message || "تعذر فتح فواتير العميل");
+      }
+    } else {
+      setPage("retail-sales-invoices");
+    }
+  };
+
+  const addInvoice = async (invoice, keepCustomerContext = false) => {
+    await api.invoices.create(invoice);
+    if (keepCustomerContext && selectedCustomerId) setPage("customer-invoices");
+    else setPage("draft-invoices");
+    setInvoiceForCustomer(false);
+  };
+
+  const confirmDraft = async (invoiceId) => {
+    await api.invoices.confirm(invoiceId);
+    await refreshData();
+  };
+
+  const cancelDraft = async (invoiceId) => {
+    await api.invoices.cancel(invoiceId);
+    await refreshData();
+  };
+
+  const completeRetailSale = async (sale) => {
+    if (sale.direction === "PURCHASE") {
+      const invoice = await api.invoices.create({
+        invoiceNumber: `PUR-${Date.now()}`,
+        type: "BIG_WHOLESALE",
+        direction: "PURCHASE",
+        customerId: sale.purchaseCustomerId,
+        discount: sale.discount,
+        notes: sale.notes || null,
+        items: sale.items.map((item) => ({
+          productId: item.productId,
+          warehouseId: item.warehouseId,
+          quantity: item.quantity,
+          discount: 0,
+          notes: item.notes || null,
+        })),
+      });
+      await refreshData();
+      return invoice;
+    }
+    const methods = {
+      "\u0646\u0642\u062f\u064a": "CASH",
+      "\u0641\u0648\u062f\u0627\u0641\u0648\u0646 \u0643\u0627\u0634": "VODAFONE_CASH",
+      "\u0625\u0646\u0633\u062a\u0627 \u0628\u0627\u064a": "INSTAPAY",
+      "\u062a\u062d\u0648\u064a\u0644 \u0628\u0646\u0643\u064a": "BANK_TRANSFER",
+      "\u0627\u0644\u0628\u0631\u064a\u062f \u0627\u0644\u0645\u0635\u0631\u064a": "POSTAL_TRANSFER",
+    };
+    const items = sale.items.map((item) => {
+      const product = products.find((row) => row.id === item.productId);
+      const catalogPrice = Number(product?.retailPrice || 0);
+      if (item.price > catalogPrice) {
+        throw new Error("سعر البيع لا يمكن أن يكون أعلى من سعر الصنف المحدد.");
+      }
+      return {
+        productId: item.productId,
+        warehouseId: item.warehouseId,
+        quantity: item.quantity,
+        discount: Math.max(0, (catalogPrice - item.price) * item.quantity),
+          notes: item.notes || null,
+      };
+    });
+    const paymentRows = sale.payments.map((payment) => {
+      const paymentMethod = methods[payment.method];
+      if (!paymentMethod) throw new Error("طريقة الدفع المحددة غير مدعومة.");
+      return { type: "INCOME", paymentMethod, amount: payment.amount };
+    });
+    const invoice = await api.invoices.createRetail({
+      invoice: {
+        invoiceNumber: `RET-${Date.now()}`,
+        type: "SMALL_WHOLESALE",
+        discount: sale.discount,
+          notes: sale.notes || null,
+        items,
+      },
+      payments: paymentRows,
+    });
+    await refreshData();
+    return invoice;
+  };
+
+  const customerNav = [
+    ["الرئيسية", "dashboard", LayoutDashboard],
+    ["بيانات العميل", "customer-detail", Users],
+    ["الأسعار الثابتة", "customer-prices", Tags],
+    ["فواتير العميل", "customer-invoices", ReceiptText],
+    ["إضافة فاتورة", "invoice-create", ReceiptText],
+    ["معاملات العميل", "customer-transactions", ArrowLeftRight],
+];
+
+  const insideCustomer = [
+    "customer-detail",
+    "customer-prices",
+    "customer-invoices",
+    "customer-transactions",
+    ...(page === "invoice-create" && invoiceForCustomer ? ["invoice-create"] : []),
+  ].includes(page);
+
+  const visibleNav = insideCustomer
+    ? customerNav.filter(([label, key]) => key !== "customer-prices"
+        || selectedCustomer?.category === "BIG_WHOLESALE")
+    : nav;
+
+  const content =
+    {
+      dashboard: (
+        <Dashboard
+          invoices={[]}
+          customers={customers}
+          products={products}
+          transactions={transactions}
+          returnsWaste={returnsWaste}
+          summary={dashboardSummary}
+        />
+      ),
+
+      "retail-sales": (
+        <RetailSales
+          products={products}
+          warehouses={warehouses}
+          customers={customers}
+          customerPrices={customerPrices}
+          setProducts={setProducts}
+          onCompleteSale={completeRetailSale}
+        />
+      ),
+
+      warehouses: (
+        <ProductsPage
+          products={products}
+          setProducts={setProducts}
+          warehouses={warehouses}
+          setWarehouses={setWarehouses} onRefresh={refreshData}
+        />
+      ),
+      "stock-movements": <StockMovements products={products} warehouses={warehouses} onRefresh={refreshData} />,
+      "retail-sales-invoices": (
+        <RetailSalesInvoices products={products} paymentSummary={invoicePaymentSummary} onRefresh={refreshData} onNavigate={(page) => setPage(page)} focusInvoiceId={focusedInvoiceId} onFocusHandled={() => setFocusedInvoiceId(null)} />
+      ),
+      customers: (
+        <Customers
+          customers={customers.filter((customer) => customer.category !== "SMALL_WHOLESALE" && customer.category !== "RETAIL")}
+          setCustomers={setCustomers}
+          onOpenCustomer={openCustomer} onRefresh={refreshData}
+        />
+      ),
+
+      "customer-detail": (
+        <CustomerPage
+          customer={selectedCustomer}
+          invoiceSummary={customerInvoiceSummary}
+          transactions={customerTransactions}
+          onBack={() => setPage("customers")}
+          onOpenPrices={() => {
+            setPricesCustomer(selectedCustomer);
+            setPage("customer-prices");
+          }}
+          onAddInvoice={() => { setInvoiceForCustomer(true); setPage("invoice-create"); }}
+        />
+      ),
+
+      "customer-prices": (
+        <FixedPrices
+          customers={customers}
+          products={products}
+          warehouses={warehouses}
+          prices={customerPrices}
+          setPrices={setCustomerPrices}
+          onRefresh={refreshData}
+          selectedCustomer={pricesCustomer || selectedCustomer}
+          onBack={() => setPage("customer-detail")}
+        />
+      ),
+
+      "customer-invoices": (
+        <CustomerInvoices
+          customer={selectedCustomer}
+          invoiceSummary={customerInvoiceSummary}
+          paymentSummary={invoicePaymentSummary}
+          products={products} onRefresh={refreshData}
+          focusInvoiceId={focusedInvoiceId} onFocusHandled={() => setFocusedInvoiceId(null)}
+          onBack={() => setPage("customer-detail")}
+        />
+      ),
+
+      "customer-transactions": (
+        <CustomerTransactions
+          customer={selectedCustomer}
+          transactions={customerTransactions}
+          onBack={() => setPage("customer-detail")} onCreate={createCustomerTransaction} onUpdate={editCustomerTransaction} onDelete={removeTransaction} onRefresh={refreshData}
+        />
+      ),
+      products: <ProductsPage products={products} setProducts={setProducts} />,
+
+      "external-manufacturing": <ExternalManufacturing products={products} warehouses={warehouses} onRefresh={refreshData} />,
+
+      "returns-waste": <ReturnsWaste products={products} warehouses={warehouses} customers={customers} onRefresh={refreshData} />,
+
+      prices: (
+        <FixedPrices
+          customers={customers}
+          products={products}
+          warehouses={warehouses}
+          prices={customerPrices}
+          setPrices={setCustomerPrices}
+          onRefresh={refreshData}
+        />
+      ),
+
+      "draft-invoices": (
+        <DraftInvoices
+          paymentSummary={invoicePaymentSummary}
+          onConfirm={confirmDraft}
+          onCancelInvoice={cancelDraft}
+          onEditInvoice={openInvoiceEditor}
+          onRefresh={refreshData}
+        />
+      ),
+
+      invoices: <AllInvoices invoices={operationInvoices} paymentSummary={invoicePaymentSummary} onRefresh={refreshData} onEdit={openInvoiceEditor} />,
+
+      "invoice-create": (
+        <InvoiceCreate
+          customers={customers}
+          initialCustomerId={invoiceForCustomer ? selectedCustomer?.id : undefined}
+          returnToCustomer={invoiceForCustomer}
+          products={products}
+          prices={customerPrices}
+          warehouses={warehouses}
+          onCancel={() => { const returnToCustomer = invoiceForCustomer; setInvoiceForCustomer(false); setPage(returnToCustomer ? "customer-detail" : "invoices"); }}
+          onSave={(invoice) => addInvoice(invoice, invoiceForCustomer)}
+        />
+      ),
+
+      transactions: (
+        <Transactions
+          transactions={transactions}
+          onCreate={addTransaction}
+          onUpdate={editTransaction}
+          onDelete={removeTransaction}
+          customers={customers}
+          setCustomers={setCustomers}
+        />
+      ),
+    }[page] || null;
+
+  return (
+    <div className="app-shell owner-shell">
+      <main className="main-area">
+        <header className="owner-navbar">
+          <nav className="nav-list owner-nav-list">
+            {visibleNav.map(([label, key, Icon], index) => (
+              <Button
+                key={`${key}-${label}`}
+                className={`nav-item ${page === key ? "active" : ""}`}
+                onClick={() => {
+                  if (key === "invoice-create" && insideCustomer) setInvoiceForCustomer(true);
+                  else if (key !== "invoice-create") setInvoiceForCustomer(false);
+                  setPage(key);
+                }}
+              >
+                <Icon size={17} />
+                <span>{label}</span>
+              </Button>
+            ))}
+          </nav>
+        </header>
+
+        <section className="page-content">{loadError && <div className="panel empty-state">{loadError}</div>}{loading && !dashboardSummary && <div className="panel empty-state">جارٍ تحميل البيانات...</div>}{content}</section>
+      </main>
+    </div>
+  );
+}
+
+
+
+
+
+
+
+
+
+

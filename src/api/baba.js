@@ -1,0 +1,177 @@
+const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8081";
+
+const arabicApiError = (message, status) => {
+  const text = String(message || "").trim();
+  if (/[\u0600-\u06FF]/.test(text)) return text;
+
+  const normalized = text.toLowerCase();
+  if (normalized.includes("insufficient stock") || normalized.includes("stock")) {
+    const requested = text.match(/requested\s+(\d+)/i)?.[1];
+    const available = text.match(/available\s+(\d+)/i)?.[1];
+    if (requested && available) {
+      return `الكمية غير كافية في المخزن. المطلوب ${requested} والمتاح ${available}.`;
+    }
+    return "الكمية المطلوبة غير متاحة في المخزن. قلل الكمية أو اختر مخزنًا آخر.";
+  }
+  if (status === 413 || normalized.includes("10 mb") || normalized.includes("too large")) {
+    return "حجم الملف أكبر من المسموح. يجب ألا يتجاوز حجم الصورة 10 ميجابايت.";
+  }
+  if (status === 404 || normalized.includes("not found")) {
+    return "السجل المطلوب غير موجود أو تم حذفه. حدّث الصفحة وحاول مرة أخرى.";
+  }
+  if (status === 409 || normalized.includes("already exists") || normalized.includes("duplicate")) {
+    return "توجد بيانات متعارضة أو مكررة. حدّث الصفحة وراجع البيانات.";
+  }
+  if (status === 400 || normalized.includes("validation") || normalized.includes("required")
+      || normalized.includes("invalid") || normalized.includes("cannot")
+      || normalized.includes("must be") || normalized.includes("exceed")) {
+    return "البيانات المدخلة غير مكتملة أو غير صحيحة. راجع الحقول وحاول مرة أخرى.";
+  }
+  if (normalized.includes("failed to fetch") || normalized.includes("networkerror")) {
+    return "تعذر الاتصال بالخادم. تأكد من تشغيل الباك إند ثم حاول مرة أخرى.";
+  }
+  return "حدث خطأ أثناء تنفيذ الطلب. حاول مرة أخرى.";
+};
+
+async function request(path, options = {}) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      cache: "no-store",
+      ...options,
+    });
+  } catch {
+    throw new Error("تعذر الاتصال بالخادم. تأكد من تشغيل الباك إند ثم حاول مرة أخرى.");
+  }
+  if (response.status === 204) return null;
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(arabicApiError(body.message || body.error, response.status));
+  }
+  return body;
+}
+
+const json = (method, body) => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
+const query = (params = {}) => {
+  const values = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null && value !== "") values.set(key, value);
+  });
+  const result = values.toString();
+  return result ? `?${result}` : "";
+};
+
+export const api = {
+  request,
+  dashboard: {
+    summary: () => request("/api/dashboard/summary"),
+  },
+  customers: {
+    list: () => request("/api/customers"),
+    page: (params) => request(`/api/customers/page${query(params)}`),
+    get: (id) => request(`/api/customers/${id}`),
+    create: (data) => request("/api/customers", json("POST", data)),
+    update: (id, data) => request(`/api/customers/${id}`, json("PUT", data)),
+    remove: (id) => request(`/api/customers/${id}`, { method: "DELETE" }),
+  },
+  products: {
+    list: () => request("/api/products"),
+    create: (data) => request("/api/products", json("POST", data)),
+    update: (id, data) => request(`/api/products/${id}`, json("PUT", data)),
+    remove: (id) => request(`/api/products/${id}`, { method: "DELETE" }),
+    search: (params) => request(`/api/products/search${query(params)}`),
+    searchWarehouse: (warehouseId, params) => request(`/api/products/search/warehouse/${warehouseId}${query(params)}`),
+  },
+  warehouses: {
+    list: () => request("/api/warehouses"),
+    create: (data) => request("/api/warehouses", json("POST", data)),
+    update: (id, data) => request(`/api/warehouses/${id}`, json("PUT", data)),
+    remove: (id) => request(`/api/warehouses/${id}`, { method: "DELETE" }),
+    stocks: (id) => request(`/api/warehouses/${id}/items`),
+    addStock: (id, data) => request(`/api/warehouses/${id}/items`, json("POST", data)),
+    updateStock: (id, data) => request(`/api/warehouse-stocks/${id}`, json("PUT", data)),
+    removeStock: (id) => request(`/api/warehouse-stocks/${id}`, { method: "DELETE" }),
+  },
+  productPrices: {
+    list: () => request("/api/product-prices"),
+    create: (data) => request("/api/product-prices", json("POST", data)),
+    update: (id, data) => request(`/api/product-prices/${id}`, json("PUT", data)),
+    remove: (id) => request(`/api/product-prices/${id}`, { method: "DELETE" }),
+  },
+  customerPrices: {
+    list: () => request("/api/customer-prices"),
+    listForCustomer: (id) => request(`/api/customer-prices/customer/${id}`),
+    create: (data) => request("/api/customer-prices", json("POST", data)),
+    update: (id, data) => request(`/api/customer-prices/${id}`, json("PUT", data)),
+    remove: (id) => request(`/api/customer-prices/${id}`, { method: "DELETE" }),
+  },
+  invoices: {
+    list: () => request("/api/invoices"),
+    page: (params) => request(`/api/invoices/page${query(params)}`),
+    paymentSummary: () => request("/api/invoices/payment-summary"),
+    forCustomer: (id) => request(`/api/customers/${id}/invoices`),
+    customerSummary: (id) => request(`/api/customers/${id}/invoices/summary`),
+    get: (id) => request(`/api/invoices/${id}`),
+    create: (data) => request("/api/invoices", json("POST", data)),
+    createRetail: (data) => request("/api/invoices/retail", json("POST", data)),
+    update: (id, data) => request(`/api/invoices/${id}`, json("PUT", data)),
+    remove: (id) => request(`/api/invoices/${id}`, { method: "DELETE" }),
+    cancel: (id) => request(`/api/invoices/${id}/cancel`, { method: "POST" }),
+    updateItem: (invoiceId, itemId, data) => request(`/api/invoices/${invoiceId}/items/${itemId}`, json("PUT", data)),
+    deleteItem: (invoiceId, itemId) => request(`/api/invoices/${invoiceId}/items/${itemId}`, { method: "DELETE" }),
+    confirm: (id) => request(`/api/invoices/${id}/confirm`, { method: "POST" }),
+    transactions: (id) => request(`/api/invoices/${id}/transactions`),
+  },
+  transactions: {
+    list: () => request("/api/transactions"),
+    page: (params) => request(`/api/transactions/page${query(params)}`),
+    forCustomer: (id) => request(`/api/customers/${id}/transactions`),
+    create: (data, receipt, customerId) => upload(customerId ? `/api/customers/${customerId}/transactions` : "/api/transactions", data, receipt),
+    update: (id, data, receipt, customerId) => upload(customerId ? `/api/customers/${customerId}/transactions/${id}` : `/api/transactions/${id}`, data, receipt, "PUT"),
+    remove: (id, customerId) => request(customerId ? `/api/customers/${customerId}/transactions/${id}` : `/api/transactions/${id}`, { method: "DELETE" }),
+  },
+  receipts: {
+    list: () => request("/api/receipts"),
+    forCustomer: (id) => request(`/api/customers/${id}/receipts`),
+    create: (data) => request("/api/receipts", json("POST", data)),
+    update: (id, data) => request(`/api/receipts/${id}`, json("PUT", data)),
+    remove: (id) => request(`/api/receipts/${id}`, { method: "DELETE" }),
+  },
+  externalManufacturing: {
+    list: () => request("/api/external-manufacturing"),
+    get: (id) => request("/api/external-manufacturing/" + id),
+    create: (data) => request("/api/external-manufacturing", json("POST", data)),
+    update: (id, data) => request("/api/external-manufacturing/" + id, json("PUT", data)),
+    updateStatus: (id, status) => request("/api/external-manufacturing/" + id + "/status?status=" + encodeURIComponent(status), { method: "PATCH" }),
+    remove: (id) => request("/api/external-manufacturing/" + id, { method: "DELETE" }),
+  },
+  returnsWaste: {
+    list: () => request("/api/returns-waste"),
+    saleItems: (params) => request(`/api/returns-waste/sale-items${query(params)}`),
+    create: (data) => request("/api/returns-waste", json("POST", data)),
+    update: (id, data) => request(`/api/returns-waste/${id}`, json("PUT", data)),
+    remove: (id) => request(`/api/returns-waste/${id}`, { method: "DELETE" }),
+  },
+  movements: {
+    list: () => request("/api/inventory-movements"),
+    forWarehouse: (id) => request(`/api/inventory-movements/warehouse/${id}`),
+    forProduct: (id) => request(`/api/inventory-movements/product/${id}`),
+    create: (data) => request("/api/inventory-movements", json("POST", data)),
+    update: (id, data) => request(`/api/inventory-movements/${id}`, json("PUT", data)),
+    remove: (id) => request(`/api/inventory-movements/${id}`, { method: "DELETE" }),
+  },
+};
+
+function upload(path, data, receipt, method = "POST") {
+  const body = new FormData();
+  body.append("transaction", new Blob([JSON.stringify(data)], { type: "application/json" }));
+  if (receipt) body.append("receipt", receipt);
+  return request(path, { method, body });
+}
+
+export const API_BASE_URL_VALUE = API_BASE_URL;
+
