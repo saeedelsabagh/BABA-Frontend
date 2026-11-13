@@ -1,3 +1,4 @@
+import FormDialog from "./FormDialog.jsx";
 ﻿import { MuiInput, MuiSelect } from "./MuiControls.jsx";
 import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
 
@@ -187,7 +188,7 @@ export default function FixedPrices({
       </div>
 
       {showForm && !selectedCustomer && (
-        <form
+        <FormDialog title={editing ? "تعديل السعر الثابت" : "إضافة سعر ثابت"} onClose={closeForm}><form
           className="panel form-grid fixed-prices-form"
           onSubmit={save}
         >
@@ -276,7 +277,7 @@ export default function FixedPrices({
               إلغاء
             </Button>
           </div>
-        </form>
+        </form></FormDialog>
       )}
 
       {selectedCustomer && (

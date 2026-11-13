@@ -1,3 +1,4 @@
+import FormDialog from "./FormDialog.jsx";
 ﻿import { MuiInput } from "./MuiControls.jsx";
 import { api } from "../api/baba.js";
 import {
@@ -15,7 +16,7 @@ import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx
 
 const money = (n) => `${Number(n || 0).toLocaleString("en-US")} ج.م`;
 
-export default function Customers({ customers, setCustomers, onOpenCustomer, onRefresh }) {
+export default function Customers({ customers, setCustomers, onOpenCustomer, onRefresh, currentUser }) {
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
@@ -34,7 +35,7 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
     otherWalletName: "",
     otherWalletNumber: "",
     category: "MEDIUM_WHOLESALE",
-    hasFixedPrices: false,
+    adminOnly: false, hasFixedPrices: false,
   });
 
   const fetchCustomerPage = useCallback((page, size) => api.customers.page({
@@ -63,6 +64,7 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
         otherWalletNumber: form.otherWalletNumber.trim() || null,
         category: form.category,
         hasFixedPrices: form.category === "BIG_WHOLESALE" && form.hasFixedPrices,
+        ...(currentUser?.role === "ADMIN" ? { adminOnly: Boolean(form.adminOnly) } : {}),
       };
       const saved = editingCustomer
         ? await api.customers.update(editingCustomer.id, payload)
@@ -73,7 +75,7 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
       await onRefresh?.();
       await reload();
       setEditingCustomer(null);
-      setForm({ name: "", phone: "", address: "", bankName: "", bankAccountNumber: "", vodafoneCashNumber: "", orangeCashNumber: "", etisalatCashNumber: "", wePayNumber: "", instaPayAddress: "", otherWalletName: "", otherWalletNumber: "", category: "MEDIUM_WHOLESALE", hasFixedPrices: false });
+      setForm({ name: "", phone: "", address: "", bankName: "", bankAccountNumber: "", vodafoneCashNumber: "", orangeCashNumber: "", etisalatCashNumber: "", wePayNumber: "", instaPayAddress: "", otherWalletName: "", otherWalletNumber: "", category: "MEDIUM_WHOLESALE", adminOnly: false, hasFixedPrices: false });
       setShowForm(false);
       if (saved.category === "BIG_WHOLESALE") {
         await onOpenCustomer(saved, "prices");
@@ -100,6 +102,7 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
       otherWalletNumber: customer.otherWalletNumber || "",
       category: customer.category,
       hasFixedPrices: Boolean(customer.hasFixedPrices),
+      adminOnly: Boolean(customer.adminOnly),
     });
     setShowForm(true);
   };
@@ -107,7 +110,7 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
   const cancelForm = () => {
     setEditingCustomer(null);
     setShowForm(false);
-    setForm({ name: "", phone: "", address: "", bankName: "", bankAccountNumber: "", vodafoneCashNumber: "", orangeCashNumber: "", etisalatCashNumber: "", wePayNumber: "", instaPayAddress: "", otherWalletName: "", otherWalletNumber: "", category: "MEDIUM_WHOLESALE", hasFixedPrices: false });
+    setForm({ name: "", phone: "", address: "", bankName: "", bankAccountNumber: "", vodafoneCashNumber: "", orangeCashNumber: "", etisalatCashNumber: "", wePayNumber: "", instaPayAddress: "", otherWalletName: "", otherWalletNumber: "", category: "MEDIUM_WHOLESALE", adminOnly: false, hasFixedPrices: false });
   };
 
   const remove = async (id) => {
@@ -146,7 +149,7 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
       </div>
 
       {showForm && (
-        <form className="panel form-grid customers-form" onSubmit={add}>
+        <FormDialog title={editingCustomer ? "تعديل بيانات العميل" : "إضافة عميل جديد"} onClose={cancelForm}><form className="panel form-grid customers-form" onSubmit={add}>
           <label>
             اسم العميل
             <MuiInput
@@ -228,6 +231,10 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
             <label>اسم محفظة أخرى<MuiInput value={form.otherWalletName} onChange={(e) => setForm({ ...form, otherWalletName: e.target.value })} placeholder="اسم المحفظة" /></label>
             <label>رقم المحفظة الأخرى<MuiInput type="tel" dir="ltr" value={form.otherWalletNumber} onChange={(e) => setForm({ ...form, otherWalletNumber: e.target.value })} placeholder="رقم المحفظة" /></label>
           </div>
+          {currentUser?.role === "ADMIN" && <label className="customer-privacy-option">
+            <input type="checkbox" checked={Boolean(form.adminOnly)} onChange={event => setForm({ ...form, adminOnly: event.target.checked })} />
+            <span><strong>هذا العميل خاص بالأدمن</strong><small>العامل لن يرى العميل أو فواتيره أو معاملاته أو بياناته المرتبطة.</small></span>
+          </label>}
           <div className="form-actions customers-form-actions">
             <Button type="submit" className="btn-primary">
               {editingCustomer ? "حفظ التعديلات" : "حفظ العميل"}
@@ -242,7 +249,7 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
               إلغاء
             </Button>
           </div>
-        </form>
+        </form></FormDialog>
       )}
 
       <section className="panel customers-panel">
@@ -281,7 +288,7 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
                 <TableCell>اسم العميل</TableCell>
                 <TableCell>نوع العميل</TableCell>
                 <TableCell>رقم الهاتف</TableCell>
-                <TableCell>المتبقي</TableCell>
+                <TableCell>رصيد الحساب المسجل</TableCell>
                 <TableCell>الإجراءات</TableCell>
               </TableRow>
             </TableHead>
@@ -294,6 +301,7 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
 
                   <TableCell>
                     <strong className="customer-name">{customer.name}</strong>
+                    {currentUser?.role === "ADMIN" && customer.adminOnly && <small className="customer-private-badge">خاص بالأدمن</small>}
                   </TableCell>
 
                   <TableCell>

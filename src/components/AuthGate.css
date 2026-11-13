@@ -1,0 +1,84 @@
+/* BABA workspace entrance — scoped to authentication only. */
+.baba-auth { --auth-ink: #152c37; --auth-muted: #7c878d; --auth-accent: #bc9161; min-height: 100vh; min-height: 100dvh; display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr); background: #f9f9f6; color: var(--auth-ink); font-family: "Cairo", Tahoma, sans-serif; }
+.baba-auth * { box-sizing: border-box; }
+.baba-auth-brand { min-width: 0; position: relative; overflow: hidden; background: #102d38; color: #fff; padding: 40px clamp(28px, 4vw, 64px) 26px; display: flex; flex-direction: column; isolation: isolate; }
+.baba-auth-brand::before { content: ""; position: absolute; inset: 0; z-index: -1; opacity: .35; background-image: linear-gradient(#ffffff08 1px,transparent 1px),linear-gradient(90deg,#ffffff08 1px,transparent 1px); background-size: 64px 64px; mask-image: linear-gradient(transparent,#000); }
+.baba-auth-brand::after { content: ""; position: absolute; width: 530px; height: 530px; left: -280px; top: 5%; background: #45817c35; filter: blur(90px); z-index: -1; border-radius: 50%; }
+.baba-auth-wordmark { display: flex; align-items: center; gap: 12px; }
+.baba-auth-wordmark strong { font-family: Arial,sans-serif; font-size: 29px; letter-spacing: 3px; position: relative; }
+.baba-auth-wordmark strong > span { font-size: 9px; vertical-align: top; letter-spacing: 0; }
+.baba-auth-mark { width: 43px; height: 43px; display: grid; place-items: center; border: 1px solid #ffffff29; border-radius: 12px; color: #d5b48c; background: #ffffff05; }
+.baba-auth-brand-caption { border-right: 1px solid #ffffff26; padding-right: 15px; margin-right: 7px; font-size: 10px; color: #9db1b8; }
+.baba-auth-brand-content { margin: auto 0; padding-top: 65px; }
+.baba-auth-eyebrow { display: inline-flex; align-items: center; gap: 9px; font-size: 11px; letter-spacing: .3px; color: #b7c9ce; }
+.baba-auth-eyebrow > span { width: 6px; height: 6px; background: #c5a47b; border-radius: 50%; }
+.baba-auth-brand h1 { font-size: clamp(34px, 3.7vw, 55px); line-height: 1.6; font-weight: 800; margin: 20px 0 16px; letter-spacing: -1.8px; }
+.baba-auth-brand h1 > span { color: #d6b68e; }
+.baba-auth-brand-content > p { font-size: 13px; line-height: 2; margin: 0; color: #a7bbc2; }
+.baba-auth-illustration { height: 290px; position: relative; max-width: 420px; margin: 26px auto 8px; width: 100%; }
+.baba-auth-orbit { position: absolute; width: 310px; height: 310px; border: 1px solid #ffffff0b; border-radius: 50%; left: 50%; top: -5px; transform: translateX(-50%); }
+.baba-auth-orbit-inner { width: 230px; height: 230px; top: 35px; }
+.baba-auth-feature-card { position: absolute; border-radius: 16px; background: #173b47; border: 1px solid #ffffff19; box-shadow: 0 15px 40px #00151c35; }
+.baba-auth-feature-back { width: 154px; height: 152px; top: 12px; right: 0; transform: rotate(9deg); padding: 20px; color: #a8c1c9; }
+.baba-auth-feature-back > span { display: block; font-size: 11px; margin: 9px 0; }
+.baba-auth-feature-back > i { display: block; height: 5px; border-radius: 3px; background: #ffffff12; width: 65%; margin: 8px 0; }
+.baba-auth-feature-back > i:last-child { width: 42%; }
+.baba-auth-feature-middle { width: 162px; height: 145px; top: 33px; left: 0; transform: rotate(-10deg); padding: 18px; color: #aec8ce; }
+.baba-auth-feature-middle > span { font-size: 11px; margin-right: 8px; vertical-align: top; }
+.baba-auth-mini-bars { display: flex; align-items: flex-end; gap: 9px; height: 54px; margin-top: 13px; }
+.baba-auth-mini-bars i { flex: 1; border-radius: 3px 3px 0 0; background: #47757b; height: 50%; }
+.baba-auth-mini-bars i:nth-child(2) { height: 75%; }.baba-auth-mini-bars i:nth-child(3) { height: 60%; }.baba-auth-mini-bars i:nth-child(4) { height: 95%; background: #c3a07b; }.baba-auth-mini-bars i:nth-child(5) { height: 80%; }
+.baba-auth-feature-front { width: 216px; height: 190px; top: 64px; right: calc(50% - 108px); background: #faf9f4; color: #16313a; padding: 20px; transform: rotate(-2deg); }
+.baba-auth-feature-front > div:first-child { display: flex; align-items: center; justify-content: space-between; color: #859596; }
+.baba-auth-feature-icon { display: grid; place-items: center; height: 37px; width: 37px; border-radius: 10px; background: #e9eee9; color: #47645d; }
+.baba-auth-feature-front > strong { display: block; font-size: 18px; margin-top: 14px; }
+.baba-auth-feature-front > span { display: block; font-size: 9px; color: #8b9694; margin-top: 4px; }
+.baba-auth-mini-lines { display: flex; gap: 5px; margin-top: 17px; }.baba-auth-mini-lines > i { height: 4px; flex: 1; background: #e1e7e1; border-radius: 3px; }.baba-auth-mini-lines > i:first-child { background: #c1a27e; }
+.baba-auth-illustration-label { position: absolute; left: 50%; bottom: 1px; transform: translateX(-50%); white-space: nowrap; color: #809da5; font-size: 9px; }
+.baba-auth-brand-bottom { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 20px; margin-top: 20px; border-top: 1px solid #ffffff10; font-size: 9px; color: #7d9ba5; }
+.baba-auth-brand-bottom > span:last-child { letter-spacing: 1.6px; font-size: 8px; }
+.baba-auth-entry { display: flex; flex-direction: column; min-width: 0; padding: 35px clamp(24px, 5vw, 80px) 25px; background: radial-gradient(ellipse at 0 0,#eeeee6aa,transparent 60%),#fbfbf8; }
+.baba-auth-entry-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 10px; color: #8a9698; }
+.baba-auth-workspace { display: inline-flex; align-items: center; gap: 7px; border: 1px solid #e1e7e0; padding: 5px 10px; border-radius: 20px; background: #fff8; color: #5e746b; }
+.baba-auth-workspace > span { width: 5px; height: 5px; border-radius: 50%; background: #6b9981; }
+.baba-auth-form-card { width: 100%; max-width: 390px; margin: auto; padding: 45px 0; }
+.baba-auth-form-icon { display: grid; place-items: center; width: 53px; height: 53px; border: 1px solid #e0e5df; border-radius: 16px; background: #fff; box-shadow: 0 4px 9px #1e343506; margin-bottom: 22px; color: #45605c; }
+.baba-auth-kicker { color: #7f8d8c; font-size: 11px; margin: 0 0 7px; }
+.baba-auth-form-card h2 { font-size: clamp(29px, 3vw, 38px); font-weight: 800; letter-spacing: -1.4px; line-height: 1.5; margin: 0 0 11px; color: #17323b; }.baba-auth-form-card h2 > span { color: #bc9161; }
+.baba-auth-description { color: #7e8b8d; font-size: 12px; line-height: 1.9; margin: 0 0 30px; }
+.baba-auth-form { display: grid; gap: 20px; }
+.baba-auth-field { display: grid; gap: 9px; min-width: 0; }
+.baba-auth-field > label { color: #334e56; font-weight: 700; font-size: 12px; display: flex; gap: 8px; align-items: center; }
+.baba-auth-field > label > span { font-weight: 400; color: #8c9699; font-size: 10px; }
+.baba-auth-input { display: flex; align-items: center; min-width: 0; height: 54px; border: 1px solid #dfe5e1; border-radius: 10px; background: #fff; padding: 0 13px; gap: 10px; transition: border-color .2s,box-shadow .2s; }
+.baba-auth-input:focus-within { border-color: #607d75; box-shadow: 0 0 0 3px #607d7510; }.baba-auth-input > svg { flex-shrink: 0; color: #91a09f; }
+.baba-auth .baba-auth-input > input { width: 0; min-width: 0; flex: 1; height: 100%; padding: 0; margin: 0; border: 0; background: transparent; outline: none; box-shadow: none; color: #213e45; font: inherit; font-size: 15px; border-radius: 0; }
+.baba-auth-input > input[dir=ltr] { text-align: left; }.baba-auth-input > input::placeholder { color: #a4afad; font-size: 12px; }.baba-auth-input > input[type=password] { letter-spacing: 2px; }.baba-auth-input > input[type=password]::placeholder { letter-spacing: 0; }
+.baba-auth-input > button { display: grid; place-items: center; flex: 0 0 40px; height: 44px; padding: 0; border: 0; background: transparent; color: #839693; border-radius: 7px; }.baba-auth-input > button:hover { background: #f1f4ef; }
+.baba-auth-field > small { color: #83918f; line-height: 1.7; font-size: 10px; }
+.baba-auth-submit { display: flex; justify-content: center; align-items: center; gap: 14px; width: 100%; min-height: 54px; margin-top: 7px; border: 1px solid #173843; border-radius: 10px; color: #fff; background: #173843; font: inherit; font-size: 13px; font-weight: 700; box-shadow: 0 5px 12px #17384314; transition: background .2s,transform .2s; }.baba-auth-submit:hover:not(:disabled) { background: #224c57; transform: translateY(-1px); }
+.baba-auth-switch { display: flex; justify-content: center; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 26px; padding-top: 25px; border-top: 1px solid #e7ebe5; font-size: 11px; color: #899591; }
+.baba-auth-switch > button { display: flex; align-items: center; gap: 6px; border: 0; background: transparent; color: #45675b; font: inherit; font-weight: 800; padding: 7px 0; min-height: 38px; }
+.baba-auth-form-note { display: flex; gap: 7px; align-items: center; justify-content: center; color: #9ca7a3; font-size: 9px; margin-top: 24px; }
+.baba-auth-entry-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 8px; color: #9ca6a2; }.baba-auth-entry-footer > span:last-child { letter-spacing: 1.1px; font-size: 7px; }
+.baba-auth-spinner { animation: baba-auth-spin 1s linear infinite; }@keyframes baba-auth-spin { to { transform: rotate(360deg); } }
+@media (min-width: 1600px) { .baba-auth-brand-content { max-width: 560px; width: 100%; margin-inline: auto; }.baba-auth-form-card { max-width: 430px; } }
+@media (max-width: 1024px) { .baba-auth { grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr); }.baba-auth-brand { padding-inline: 25px; }.baba-auth-brand-caption { display: none; }.baba-auth-brand h1 { font-size: 34px; }.baba-auth-entry { padding-inline: 32px; }.baba-auth-illustration { transform: scale(.85); transform-origin: center; }.baba-auth-brand-bottom { flex-direction: column; align-items: flex-start; } }
+@media (max-width: 760px) { .baba-auth { grid-template-columns: minmax(0,1fr); }.baba-auth-brand { padding: 22px 24px 25px; }.baba-auth-brand-caption { display: block; }.baba-auth-wordmark strong { font-size: 23px; }.baba-auth-mark { width: 36px; height: 36px; }.baba-auth-brand-content { padding-top: 22px; }.baba-auth-eyebrow { display: none; }.baba-auth-brand h1 { font-size: 27px; line-height: 1.55; letter-spacing: -.8px; margin: 0; }.baba-auth-brand h1 br { display: none; }.baba-auth-brand h1 > span { display: inline; margin-right: 5px; }.baba-auth-brand-content > p { font-size: 11px; margin-top: 10px; }.baba-auth-desktop-break { display: none; }.baba-auth-illustration, .baba-auth-brand-bottom { display: none; }.baba-auth-entry { padding: 24px 24px 20px; }.baba-auth-entry-top { display: none; }.baba-auth-form-card { padding: 12px 0 30px; max-width: 430px; }.baba-auth-form-icon { width: 44px; height: 44px; border-radius: 13px; margin-bottom: 14px; }.baba-auth-form-card h2 { font-size: 30px; }.baba-auth-description { margin-bottom: 24px; }.baba-auth-form { gap: 18px; }.baba-auth-entry-footer { max-width: 430px; width: 100%; margin-inline: auto; flex-wrap: wrap; }.baba-auth .baba-auth-input > input { font-size: 16px; } }
+@media (max-width: 360px) { .baba-auth-brand, .baba-auth-entry { padding-inline: 18px; }.baba-auth-brand h1 { font-size: 23px; }.baba-auth-brand-caption { font-size: 9px; }.baba-auth-entry-footer > span:last-child { display: none; } }
+@media (prefers-reduced-motion: reduce) { .baba-auth * { animation: none !important; transition: none !important; } }
+
+.baba-auth-entry-footer .baba-auth-developer { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; font-size: 14px; color: #425e56; letter-spacing: 0; line-height: 1.8; }
+.baba-auth-developer strong { color: #243f37; font-weight: 800; font-size: 11px; line-height: 1.4; }
+.baba-auth-developer a { color: #243f37; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.baba-auth-developer a:hover { text-decoration: underline; }
+@media (max-width: 760px) { .baba-auth-entry-footer { justify-content: center; text-align: center; } .baba-auth-entry-footer .baba-auth-developer { justify-content: center; width: 100%; } }
+
+.baba-auth-entry-footer { flex-wrap: wrap; row-gap: 8px; font-size: 11px; color: #687b74; }
+@media (max-width: 360px) { .baba-auth-entry-footer .baba-auth-developer { display: flex; } }
+
+.baba-auth-entry-footer .baba-auth-developer { flex-direction: column; align-items: flex-start; gap: 2px; }
+.baba-auth-developer a { font-size: 11px; font-weight: 500; color: #687b74; letter-spacing: .5px; }
+@media (max-width: 760px) { .baba-auth-entry-footer .baba-auth-developer { align-items: center; } }
+
+.baba-session-loading { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 100dvh; background: #fbfbf8; color: #173843; font-size: 15px; }

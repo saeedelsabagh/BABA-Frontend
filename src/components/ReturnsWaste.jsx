@@ -108,7 +108,7 @@ export default function ReturnsWaste({ products = [], warehouses = [], customers
     if (customerSearch.trim() && !form.customerId) return alert("اختار العميل من الاقتراحات عشان يتسجل المرتجع على حسابه.");
     setBusy(true);
     try {
-      const payload = { ...form, productId: form.productId ? Number(form.productId) : null, warehouseId: Number(form.warehouseId), quantity: Number(form.quantity), invoiceItemId: form.type === "RETURN" && form.invoiceItemId ? Number(form.invoiceItemId) : null, customerId: form.customerId ? Number(form.customerId) : null };
+      const payload = { ...form, ...(!selected && form.type === "WASTE" ? { operationDate: today(), referenceNumber: null } : {}), productId: form.productId ? Number(form.productId) : null, warehouseId: Number(form.warehouseId), quantity: Number(form.quantity), invoiceItemId: form.type === "RETURN" && form.invoiceItemId ? Number(form.invoiceItemId) : null, customerId: form.customerId ? Number(form.customerId) : null };
       if (selected) await api.returnsWaste.update(selected.id, payload);
       else await api.returnsWaste.create(payload);
       await reload();
@@ -184,8 +184,8 @@ export default function ReturnsWaste({ products = [], warehouses = [], customers
         </>}
         <label>المخزن المستلم<select required value={form.warehouseId} onChange={(event) => updateForm("warehouseId", event.target.value)}><option value="">اختر المخزن</option>{warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select></label>
         <label>الكمية<input required type="number" min="1" step="1" value={form.quantity} onChange={(event) => updateForm("quantity", event.target.value)} /></label>
-        <label>تاريخ تسجيل العملية<input required type="date" value={form.operationDate} onChange={(event) => updateForm("operationDate", event.target.value)} /></label>
-        {form.type === "WASTE" && <label>رقم المرجع<input maxLength="120" value={form.referenceNumber} onChange={(event) => updateForm("referenceNumber", event.target.value)} placeholder="اختياري" /></label>}
+        {(form.type !== "WASTE" || selected) && <label>تاريخ تسجيل العملية<input required type="date" value={form.operationDate} onChange={(event) => updateForm("operationDate", event.target.value)} /></label>}
+        {form.type === "WASTE" && selected && <label>رقم المرجع<input maxLength="120" value={form.referenceNumber} onChange={(event) => updateForm("referenceNumber", event.target.value)} placeholder="اختياري" /></label>}
         <div className={`returns-waste-cost-preview ${form.type === "RETURN" ? "return-value" : ""}`}><span>{form.type === "RETURN" ? "سعر المرتجع يتحسب من قائمة العميل عند الحفظ" : "قيمة الخسارة بسعر التكلفة"}</span><strong>{form.type === "RETURN" ? "تلقائي" : money(estimatedTotal)}</strong></div>
         <div className="returns-waste-form-notes"><NoteField label="ملاحظات العملية" rows={2} value={form.notes} onChange={(event) => updateForm("notes", event.target.value)} /></div>
       </DialogContent>

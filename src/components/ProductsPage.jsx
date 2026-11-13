@@ -1,3 +1,4 @@
+import FormDialog from "./FormDialog.jsx";
 ﻿
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api/baba.js";
@@ -274,7 +275,7 @@ export default function Warehouses({
       </div>
 
       {showWarehouseForm && (
-        <form
+        <FormDialog title="إضافة مخزن" onClose={() => setShowWarehouseForm(false)}><form
           className="panel form-grid warehouses-form"
           onSubmit={addWarehouse}
         >
@@ -306,7 +307,7 @@ export default function Warehouses({
               إلغاء
             </button>
           </div>
-        </form>
+        </form></FormDialog>
       )}
 
       <section className="panel warehouses-list-panel">
@@ -472,7 +473,7 @@ export default function Warehouses({
             </div>
 
             {showProductForm && (
-              <form
+              <FormDialog title="إضافة صنف للمخزن" onClose={() => setShowProductForm(false)}><form
                 className="panel form-grid warehouse-product-form warehouses-product-form"
                 onSubmit={addProduct}
               >
@@ -577,7 +578,7 @@ export default function Warehouses({
                     إلغاء
                   </button>
                 </div>
-              </form>
+              </form></FormDialog>
             )}
 
             <div className="table-scroll warehouses-table-scroll">

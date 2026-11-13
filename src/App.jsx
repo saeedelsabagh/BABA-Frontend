@@ -1,3 +1,5 @@
+import UserManagement from "./components/UserManagement.jsx";
+import RegistrationCodes from "./components/RegistrationCodes.jsx";
 import { Button } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -68,8 +70,15 @@ const readSavedCustomerId = () => {
   catch { return ""; }
 };
 
-export default function App() {
-  const [page, setPage] = useState(readSavedPage);
+export default function App({ currentUser, onLogout }) {
+  const isAdmin = currentUser?.role === "ADMIN";
+  const [page, updatePage] = useState(() => {
+    const saved = readSavedPage();
+    return !isAdmin && ["dashboard", "registration-codes", "user-management"].includes(saved) ? "customers" : saved;
+  });
+  const setPage = (nextPage) => {
+    updatePage(!isAdmin && ["dashboard", "registration-codes", "user-management"].includes(nextPage) ? "customers" : nextPage);
+  };
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [selectedCustomerId, setSelectedCustomerId] = useState(readSavedCustomerId);
   const [invoiceForCustomer, setInvoiceForCustomer] = useState(() => {
@@ -99,12 +108,12 @@ export default function App() {
     setLoading(true);
     setLoadError("");
     try {
-      const needsProducts = ["retail-sales", "warehouses", "stock-movements", "external-manufacturing", "returns-waste", "customer-prices", "prices", "invoice-create", "retail-sales-invoices", "customer-invoices"].includes(page);
-      const needsWarehouses = ["retail-sales", "warehouses", "stock-movements", "external-manufacturing", "returns-waste", "customer-prices", "prices", "invoice-create"].includes(page);
-      const needsStocks = ["retail-sales", "warehouses", "external-manufacturing", "returns-waste", "customer-prices", "prices", "invoice-create"].includes(page);
+      const needsProducts = [ "warehouses", "stock-movements", "external-manufacturing", "returns-waste", "customer-prices", "prices", "retail-sales-invoices", "customer-invoices"].includes(page);
+      const needsWarehouses = [ "warehouses", "stock-movements", "external-manufacturing", "returns-waste", "customer-prices", "prices"].includes(page);
+      const needsStocks = [ "warehouses", "external-manufacturing", "returns-waste", "customer-prices", "prices"].includes(page);
       const needsCustomers = ["retail-sales", "returns-waste", "customer-prices", "prices", "invoice-create", "transactions"].includes(page);
-      const needsProductPrices = ["retail-sales", "warehouses", "invoice-create"].includes(page);
-      const needsCustomerPrices = ["retail-sales", "customer-prices", "prices", "invoice-create"].includes(page);
+      const needsProductPrices = [ "warehouses"].includes(page);
+      const needsCustomerPrices = [ "customer-prices", "prices"].includes(page);
       const needsOperations = page === "invoices";
 
       const [productRows, warehouseRows, productPriceRows, customerPriceRows, customerPage, operations, summary] = await Promise.all([
@@ -313,7 +322,7 @@ export default function App() {
     };
     const items = sale.items.map((item) => {
       const product = products.find((row) => row.id === item.productId);
-      const catalogPrice = Number(product?.retailPrice || 0);
+      const catalogPrice = Number(item.catalogPrice ?? product?.retailPrice ?? item.price ?? 0);
       if (item.price > catalogPrice) {
         throw new Error("سعر البيع لا يمكن أن يكون أعلى من سعر الصنف المحدد.");
       }
@@ -361,15 +370,17 @@ export default function App() {
     ...(page === "invoice-create" && invoiceForCustomer ? ["invoice-create"] : []),
   ].includes(page);
 
-  const visibleNav = insideCustomer
-    ? customerNav.filter(([label, key]) => key !== "customer-prices"
-        || selectedCustomer?.category === "BIG_WHOLESALE")
-    : nav;
+  const visibleNav = (insideCustomer
+    ? customerNav.filter(([, key]) => key !== "customer-prices" || selectedCustomer?.category === "BIG_WHOLESALE")
+    : nav).filter(([, key]) => isAdmin || key !== "dashboard");
 
-  const content =
-    {
-      dashboard: (
+  const content = {
+      "user-management": currentUser?.role === "ADMIN" ? <UserManagement currentUser={currentUser} /> : null,
+      "registration-codes": currentUser?.role === "ADMIN" ? <RegistrationCodes /> : null,
+      dashboard: isAdmin ? (
         <Dashboard
+          onOpenCodes={() => setPage("registration-codes")}
+          onOpenUsers={() => setPage("user-management")}
           invoices={[]}
           customers={customers}
           products={products}
@@ -377,10 +388,11 @@ export default function App() {
           returnsWaste={returnsWaste}
           summary={dashboardSummary}
         />
-      ),
+      ) : null,
 
       "retail-sales": (
         <RetailSales
+          onBack={() => setPage("retail-sales-invoices")}
           products={products}
           warehouses={warehouses}
           customers={customers}
@@ -404,6 +416,7 @@ export default function App() {
       ),
       customers: (
         <Customers
+          currentUser={currentUser}
           customers={customers.filter((customer) => customer.category !== "SMALL_WHOLESALE" && customer.category !== "RETAIL")}
           setCustomers={setCustomers}
           onOpenCustomer={openCustomer} onRefresh={refreshData}
@@ -519,6 +532,7 @@ export default function App() {
                 key={`${key}-${label}`}
                 className={`nav-item ${page === key ? "active" : ""}`}
                 onClick={() => {
+                  if (key === "logout") { onLogout(); return; }
                   if (key === "invoice-create" && insideCustomer) setInvoiceForCustomer(true);
                   else if (key !== "invoice-create") setInvoiceForCustomer(false);
                   setPage(key);
@@ -531,7 +545,7 @@ export default function App() {
           </nav>
         </header>
 
-        <section className="page-content">{loadError && <div className="panel empty-state">{loadError}</div>}{loading && !dashboardSummary && <div className="panel empty-state">جارٍ تحميل البيانات...</div>}{content}</section>
+        <section className="page-content">{isAdmin && ["registration-codes", "user-management"].includes(page) && <Button variant="outlined" startIcon={<LayoutDashboard size={18} />} onClick={() => setPage("dashboard")} sx={{ mb: 2 }}>الرجوع للرئيسية</Button>}{loadError && <div className="panel empty-state">{loadError}</div>}{loading && !dashboardSummary && <div className="panel empty-state">جارٍ تحميل البيانات...</div>}{content}</section>
       </main>
     </div>
   );

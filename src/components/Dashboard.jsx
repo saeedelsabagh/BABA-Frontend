@@ -1,3 +1,4 @@
+import { Button, Stack } from "@mui/material";
 import { AlertTriangle, ReceiptText, Users } from "lucide-react";
 
 import {
@@ -22,7 +23,7 @@ const itemDiscounts = (invoice) => (invoice.items || []).reduce(
 const invoiceDiscounts = (invoice) =>
   Number(invoice.discount || 0) + itemDiscounts(invoice);
 const invoiceSubtotal = (invoice) => Number(invoice.subtotal ?? invoiceNet(invoice))
-  + invoiceDiscounts(invoice);
+  + itemDiscounts(invoice);
 const invoiceDate = (value) => {
   if (!value) return null;
   const [year, month, day] = String(value).slice(0, 10).split("-").map(Number);
@@ -43,6 +44,8 @@ export default function Dashboard({
   transactions = [],
   returnsWaste = [],
   summary = null,
+  onOpenCodes,
+  onOpenUsers,
 }) {
   const dashboardInvoices = invoices.filter((invoice) =>
     (invoice.direction || "SALE") === "SALE" && (
@@ -83,7 +86,10 @@ export default function Dashboard({
     0,
   );
 
-  const outstanding = Math.max(totalSales - totalPaid, 0);
+  const totalReturns = summary ? Number(summary.totalReturns || 0) : returnsWaste
+    .filter((operation) => operation.type === "RETURN")
+    .reduce((sum, operation) => sum + Number(operation.totalValue || 0), 0);
+  const outstanding = Math.max(totalSales - totalPaid - totalReturns, 0);
   const totalStockLoss = summary ? Number(summary.totalStockLoss || 0) : returnsWaste
     .filter((operation) => operation.type === "WASTE")
     .reduce((sum, operation) => sum + Number(operation.totalValue || 0), 0);
@@ -211,6 +217,10 @@ export default function Dashboard({
 
   return (
     <div className="page-stack dashboard-page" dir="rtl">
+      <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ mb: 1 }}>
+        <Button variant="contained" onClick={onOpenCodes}>أكواد التسجيل</Button>
+        <Button variant="outlined" startIcon={<Users size={18} />} onClick={onOpenUsers}>عرض المستخدمين</Button>
+      </Stack>
       <div className="page-heading dashboard-heading">
         <div>
           <p className="eyebrow">نظرة عامة</p>

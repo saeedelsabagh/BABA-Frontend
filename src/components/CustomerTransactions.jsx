@@ -1,3 +1,4 @@
+import FormDialog from "./FormDialog.jsx";
 ﻿import { useState } from "react";
 import { Fragment } from "react";
 import { MuiInput, MuiSelect } from "./MuiControls.jsx";
@@ -137,7 +138,7 @@ export default function CustomerTransactions({
           + إضافة معاملة
         </button>
 
-        <label className="transaction-upload-btn">
+        <label className="transaction-upload-btn" title="إضافة صورة إيصال" aria-label="إضافة صورة إيصال">
           <input
             type="file"
             accept="image/*"
@@ -150,12 +151,11 @@ export default function CustomerTransactions({
               }
             }}
           />
-          <span>تصوير / رفع إيصال</span>
           <span>↥</span>
         </label>
       </div>
       {showForm && (
-        <form className="panel form-grid" onSubmit={save}>
+        <FormDialog title={editingTransaction ? "تعديل معاملة العميل" : "إضافة معاملة للعميل"} onClose={() => { setShowForm(false); setEditingTransaction(null); }} busy={saving}><form className="panel form-grid" onSubmit={save}>
           <label>نوع الحركة<MuiSelect value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value })}><option value="INCOME">استلام</option><option value="EXPENSE">صرف</option></MuiSelect></label>
           <label>طريقة الدفع<MuiSelect value={form.paymentMethod} onChange={(event) => setForm({ ...form, paymentMethod: event.target.value })}><option value="CASH">نقدي</option><option value="VODAFONE_CASH">فودافون كاش</option><option value="ORANGE_CASH">أورنج كاش</option><option value="ETISALAT_CASH">اتصالات كاش</option><option value="WE_PAY">WE Pay</option><option value="INSTAPAY">إنستا باي</option><option value="POSTAL_TRANSFER">البريد المصري</option><option value="BANK_TRANSFER">تحويل بنكي</option><option value="OTHER">محفظة أخرى</option></MuiSelect></label>
           {form.paymentMethod === "OTHER" && <label>اسم المحفظة<MuiInput required value={form.paymentMethodDetails} onChange={(event) => setForm({ ...form, paymentMethodDetails: event.target.value })} /></label>}
@@ -165,7 +165,7 @@ export default function CustomerTransactions({
           <div className="wide-field"><NoteField label="ملاحظات المعاملة" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} rows={3} /></div>
           {receipt && <span className="muted">الإيصال: {receipt.name}</span>}
           <div className="form-actions"><Button type="submit" className="btn-primary" disabled={saving}>{saving ? "جاري الحفظ..." : editingTransaction ? "حفظ التعديل" : "حفظ المعاملة"}</Button><Button type="button" className="btn-secondary" onClick={() => { setShowForm(false); setEditingTransaction(null); }}>إلغاء</Button></div>
-        </form>
+        </form></FormDialog>
       )}
       <section className="panel customer-transactions-panel">
         <div className="customer-transactions-table-heading">

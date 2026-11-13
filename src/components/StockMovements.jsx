@@ -1,3 +1,4 @@
+import FormDialog from "./FormDialog.jsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, ClipboardList, Pencil, Plus, Printer, RefreshCw, Search, Trash2 } from "lucide-react";
 import { api } from "../api/baba.js";
@@ -160,7 +161,7 @@ export default function StockMovements({ products = [], warehouses = [], onRefre
         <div className="stat-card stock-movement-stat stock-out"><div className="stat-top"><span>عدد حركات الصرف</span><ClipboardList size={20} /></div><strong>{outgoingMovementsCount.toLocaleString("en-US")}</strong><small>حركة صرفت كمية من المخزون</small></div>
       </div>
 
-      {formOpen && <form className="panel stock-movement-form" onSubmit={saveMovement}>
+      {formOpen && <FormDialog title={editing ? "تعديل حركة مخزون" : "إضافة حركة مخزون"} onClose={() => setFormOpen(false)} busy={saving}><form className="panel stock-movement-form" onSubmit={saveMovement}>
         <div className="panel-heading"><div><h2>{editing ? "تعديل حركة مخزون" : "إضافة حركة مخزون"}</h2><p className="muted">سيتم تحديث رصيد المخزن تلقائيًا عند الحفظ.</p></div><button type="button" className="btn-secondary" onClick={() => setFormOpen(false)}>إغلاق</button></div>
         {editing && <div className="stock-movement-info">تعديل الحركة يغيّر أثر الكمية فقط. لا يمكن نقلها إلى صنف أو مخزن آخر.</div>}
         <div className="stock-movement-form-grid">
@@ -174,7 +175,7 @@ export default function StockMovements({ products = [], warehouses = [], onRefre
           <label className="stock-movement-note-field">ملاحظات الحركة<textarea maxLength={1000} rows={2} value={form.notes} onChange={(e) => setForm((old) => ({ ...old, notes: e.target.value }))} placeholder="سبب الإضافة أو الصرف، أو أي تفاصيل مهمة" /></label>
         </div>
         <div className="stock-movement-form-actions"><span>{form.notes.length}/1000</span><button type="submit" className="btn-primary" disabled={saving}>{saving ? "جارٍ الحفظ…" : editing ? "حفظ التعديل" : "حفظ الحركة"}</button></div>
-      </form>}
+      </form></FormDialog>}
 
       <section className="panel stock-movement-list-panel">
         <div className="stock-movement-filters">

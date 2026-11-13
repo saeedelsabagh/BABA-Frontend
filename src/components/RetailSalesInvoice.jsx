@@ -1,5 +1,6 @@
 ﻿import { MuiInput } from "./MuiControls.jsx";
 import NoteField from "./NoteField.jsx";
+import FormDialog from "./FormDialog.jsx";
 import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/baba.js";
@@ -367,7 +368,7 @@ export default function RetailSalesInvoices({ products = [], paymentSummary = {}
                       );
 
                       return (
-                        <>
+                        <Fragment key={invoice.id}>
                           <TableRow
                             key={invoice.id}
                             className={`retail-invoice-row ${
@@ -477,11 +478,7 @@ export default function RetailSalesInvoices({ products = [], paymentSummary = {}
                           </TableRow>
 
                           {isExpanded && (
-                            <TableRow
-                              key={`${invoice.id}-details`}
-                              className="retail-details-row"
-                            >
-                              <TableCell colSpan={9}>
+                            <FormDialog title={`تفاصيل الفاتورة ${invoice.invoiceNumber || invoice.id}`} onClose={() => setExpandedInvoice(null)} maxWidth="lg">
                                 <div className="retail-invoice-details">
                                   <div className="retail-details-heading">
                                     <div>
@@ -568,10 +565,9 @@ export default function RetailSalesInvoices({ products = [], paymentSummary = {}
                                     </div>
                                   </div>
                                 </div>
-                              </TableCell>
-                            </TableRow>
+                              </FormDialog>
                           )}
-                        </>
+                        </Fragment>
                       );
                     })}
                   </TableBody>

@@ -1,0 +1,243 @@
+/* Shared device layouts. Keep wide tables inside their own scroll area. */
+#root, .app-shell, .main-area, .owner-shell .main-area, .page-content, .page-stack, .panel, .stat-card { min-width: 0; }
+.owner-shell .main-area { width: 100%; max-width: 100%; }
+.owner-shell .page-content { width: 100%; max-width: 1680px; margin-inline: auto; padding-inline: clamp(12px, 2.3vw, 32px); }
+.owner-shell .owner-navbar { padding: 8px 12px; }
+.owner-shell .owner-nav-list { justify-content: flex-start; overflow-x: auto !important; flex-wrap: nowrap !important; gap: 6px; scrollbar-width: thin; scroll-padding-inline: 12px; overscroll-behavior-inline: contain; }
+.owner-shell .owner-nav-list .nav-item { flex: 0 0 auto; min-height: 44px; padding: 8px 12px; font-size: 13px; gap: 6px; }
+.owner-shell .owner-nav-list .nav-item svg { display: block; width: 17px; height: 17px; flex-basis: 17px; }
+.page-heading, .panel-heading, .table-toolbar, .form-actions, .row-actions { gap: 12px; flex-wrap: wrap; }
+.page-heading > *, .panel-heading > *, .table-toolbar > *, .form-grid > *, .detail-grid > * { min-width: 0; }
+.page-content h1 { font-size: clamp(22px, 3vw, 30px); overflow-wrap: anywhere; }
+.table-scroll, .table-scroll-x, .table-scroll-container, .MuiTableContainer-root { min-width: 0; max-width: 100%; overflow-x: auto; }
+html body table:has(> thead > tr > :nth-child(6)) { min-width: 720px !important; }
+.MuiDialog-paper { max-height: calc(100dvh - 48px); }
+.MuiDialogContent-root { min-width: 0; overscroll-behavior: contain; }
+.MuiDialogActions-root { flex-wrap: wrap; gap: 8px; }
+.user-management-page { min-width: 0; }
+.user-management-page .MuiTableCell-root .MuiStack-root { flex-wrap: wrap; gap: 8px; }
+.credentials-dialog .MuiDialog-paper { border-radius: 20px; margin: 20px; width: calc(100% - 40px); max-height: calc(100dvh - 40px); overflow: hidden; }
+.credentials-header { display: flex; align-items: center; gap: 12px; padding: 22px 24px; border-bottom: 1px solid #e6edf5; background: #f8faff; flex-shrink: 0; }
+.credentials-header p { margin: 4px 0 0; color: #667892; font-size: 13px; overflow-wrap: anywhere; }
+.credentials-heading-icon { display: grid; place-items: center; flex: 0 0 48px; height: 48px; color: #2459d6; background: #eaf1ff; border-radius: 14px; }
+.credentials-close, .credential-eye { display: grid; place-items: center; border: 0; background: transparent; color: #60728c; min-width: 44px; min-height: 44px; padding: 0; border-radius: 9px; }
+.credentials-close { margin-inline-start: auto; flex-shrink: 0; }
+.credentials-close:hover, .credential-eye:hover { background: #e9eff8; }
+.credentials-form { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.credentials-dialog .MuiDialogContent-root { padding: 22px 24px; overflow-y: auto; }
+.credentials-section-title { font-size: 13px; font-weight: 800; color: #435775; margin-bottom: 14px; }
+.credential-field { display: grid; gap: 7px; margin-bottom: 16px; min-width: 0; }
+.credential-field > label { font-size: 14px; font-weight: 700; color: #243b5a; }
+.credential-required { color: #bc3535; }
+.credential-input-wrap { display: flex; align-items: center; min-width: 0; padding: 0 8px; border: 1px solid #ccd8e8; border-radius: 11px; background: #fff; transition: border-color .15s, box-shadow .15s; }
+.credential-input-wrap:focus-within { border-color: #2459d6; box-shadow: 0 0 0 3px #2459d615; }
+.credential-field-icon { color: #8695ab; display: grid; place-items: center; flex: 0 0 28px; }
+.credentials-dialog .credential-input-wrap input { flex: 1; width: 0; min-width: 0; height: 50px; padding: 10px 8px; margin: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; font: inherit; font-size: 16px; text-align: left; outline: none; }
+.credential-field small { font-size: 12px; line-height: 1.7; color: #718098; }
+.credential-password-rules { display: flex; flex-wrap: wrap; gap: 7px; margin: -4px 0 20px; }
+.credential-password-rules span { padding: 4px 9px; border-radius: 7px; background: #f0f3f8; color: #697991; font-size: 11px; }
+.credential-password-rules span.valid { background: #e7f6ed; color: #16734b; }
+.credentials-confirm-section { padding: 16px; border: 1px solid #e0e8f4; border-radius: 12px; background: #f8faff; }
+.credentials-confirm-section .credential-field { margin-bottom: 0; }
+.credentials-session-note { display: flex; gap: 7px; align-items: flex-start; color: #697991; font-size: 12px; margin: 16px 0 0; }
+.credentials-session-note svg { flex-shrink: 0; margin-top: 3px; }
+.credentials-dialog .MuiDialogActions-root { padding: 16px 24px; border-top: 1px solid #e6edf5; margin: 0; flex-shrink: 0; }
+.credentials-dialog .MuiDialogActions-root .MuiButton-root { min-height: 44px; margin: 0; }
+@media (max-width: 1024px) {
+ .dashboard-main-grid, .dashboard-grid, .customer-analytics-grid { grid-template-columns: minmax(0, 1fr); }
+ .stats-grid, .dashboard-stats, .stats-grid.three, .detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+ .external-manufacturing-filters, .external-manufacturing-fields { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+ .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+ .owner-shell .page-content { padding: 14px 12px 24px; }
+ .owner-shell .owner-navbar { padding: 6px 8px; min-height: 60px; }
+ .owner-shell .owner-nav-list .nav-item { font-size: 13px; padding: 8px 10px; }
+ .page-heading, .panel-heading, .table-toolbar { flex-direction: column; align-items: stretch; }
+ .panel { padding: 14px; }
+ .stats-grid, .dashboard-stats, .stats-grid.three, .detail-grid, .form-grid, .stock-movement-form-grid, .stock-movement-stats, .external-manufacturing-filters, .external-manufacturing-fields { grid-template-columns: minmax(0, 1fr) !important; }
+ .form-grid > *, .detail-grid > * { grid-column: auto !important; }
+ .table-toolbar > *, .table-toolbar .MuiFormControl-root, .table-toolbar input, .table-toolbar select { width: 100%; min-width: 0; max-width: 100%; }
+ .form-actions { display: flex; flex-wrap: wrap; }
+ .form-actions > button { flex: 1 1 120px; min-height: 44px; }
+ .MuiDialog-paper { margin: 12px !important; width: calc(100% - 24px) !important; max-width: calc(100% - 24px) !important; max-height: calc(100dvh - 24px) !important; }
+ .MuiDialogTitle-root { padding: 16px; }
+ .MuiDialogContent-root { padding-inline: 16px; }
+ .MuiDialogActions-root { padding: 12px 16px; }
+ .MuiDialogActions-root > button { min-height: 44px; }
+ .credentials-header { padding: 16px; gap: 10px; }
+ .credentials-heading-icon { flex-basis: 40px; height: 40px; border-radius: 11px; }
+ .credentials-dialog .MuiDialogContent-root { padding: 18px 16px; }
+ .credentials-confirm-section { padding: 12px; }
+ .credentials-dialog .MuiDialogActions-root { padding: 12px 16px; }
+ .credentials-dialog .MuiDialogActions-root > button { flex: 1; }
+ .receipt-preview-dialog { width: 96vw; height: 92dvh; }
+ .transaction-date-filters { flex-wrap: wrap; }
+ .transaction-date-filters > label { flex: 1 1 140px; min-width: 0; }
+ .page-content input:not([type=checkbox]):not([type=radio]), .page-content select, .page-content textarea { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* Account for narrow viewports with a visible vertical scrollbar. */
+html, body { min-width: 0; }
+.stock-movement-table-wrap { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+@media (max-width: 1024px) { .external-manufacturing-order-fields { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } }
+@media (max-width: 640px) { .external-manufacturing-order-fields { grid-template-columns: minmax(0, 1fr) !important; } }
+
+/* MUI icon spacing must also follow RTL without colliding with text. */
+.MuiButton-root:has(.MuiButton-startIcon, .MuiButton-endIcon) { column-gap: 8px; }
+.MuiButton-root .MuiButton-startIcon, .MuiButton-root .MuiButton-endIcon { margin: 0; }
+
+.returns-waste-toolbar, .returns-waste-tabs, .returns-waste-filters { min-width: 0; max-width: 100%; }
+@media (max-width: 640px) { .returns-waste-tabs { flex-wrap: wrap; } .returns-waste-tabs .MuiButton-root { flex: 1 1 100px; } }
+@media (max-width: 360px) { .returns-waste-filters, .stock-movement-filters { grid-template-columns: minmax(0, 1fr); } .returns-waste-filters > *, .stock-movement-filters > * { grid-column: auto; min-width: 0; } }
+
+/* All add forms appear above the page without changing the document layout. */
+.app-form-dialog .MuiDialog-paper { border-radius: 14px; box-shadow: 0 24px 80px #102b4938; }
+.app-form-dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-inline: 12px; flex-shrink: 0; background: #fff; }
+.app-form-dialog-header .MuiDialogTitle-root { padding: 18px 12px; font-size: 20px; font-weight: 750; color: #17324f; }
+.app-form-dialog-header .MuiIconButton-root { flex-shrink: 0; width: 44px; height: 44px; }
+.app-form-dialog .app-form-dialog-body { padding: 20px 24px; background: #fff; overflow-y: auto; min-width: 0; }
+.app-form-dialog-body > form.panel { margin: 0; padding: 0; border: 0; box-shadow: none; }
+.app-form-dialog-body > form { width: 100%; min-width: 0; }
+.app-form-dialog-body .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.app-form-dialog-body :is(.form-actions,.stock-movement-form-actions) { grid-column: 1 / -1; flex-wrap: wrap; }
+.app-form-dialog-body > form > .panel-heading:first-child { margin-bottom: 16px; }
+@media (max-width: 640px) {
+ .app-form-dialog-header .MuiDialogTitle-root { font-size: 17px; padding-block: 14px; }
+ .app-form-dialog .app-form-dialog-body { padding: 16px; }
+ .app-form-dialog-body .form-grid { grid-template-columns: minmax(0, 1fr); }
+ .app-form-dialog-body .MuiStack-root[role=form] { flex-direction: column; }
+ .app-form-dialog-body :is(input,select,textarea) { font-size: 16px; }
+}
+
+.customer-privacy-option { grid-column: 1 / -1; display: flex !important; align-items: flex-start; gap: 12px; padding: 14px; border: 1px solid #d7e3f4; border-radius: 10px; background: #f4f8ff; cursor: pointer; }
+.customer-privacy-option > input { flex: 0 0 20px; width: 20px; height: 20px; margin: 4px 0 0; accent-color: #2459d6; }
+.customer-privacy-option > span { display: grid; gap: 5px; }.customer-privacy-option strong { color: #264d86; font-size: 14px; }.customer-privacy-option small { color: #6b7d96; font-size: 12px; line-height: 1.7; }.customer-private-badge { display: block; color: #85621e; font-size: 11px; margin-top: 4px; }
+
+/* Invoice workspaces: identical visual language for wholesale and retail. */
+:is(.invoice-create-page,.retail-sales-page) { --invoice-field-border: #b9cbe1; --invoice-section-bg: #f6f9fd; }
+:is(.invoice-create-page,.retail-sales-page) > .page-heading { padding: 18px 20px; background: #fff; border: 1px solid #dce5f0; border-inline-start: 4px solid #2459d6; border-radius: 12px; }
+:is(.invoice-create-page,.retail-sales-page) .panel { border: 1px solid #d8e3f0; border-radius: 12px; box-shadow: 0 3px 12px #173b6005; padding: 20px; min-width: 0; }
+.invoice-create-page .invoice-create-info { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)) !important; gap: 16px; padding: 20px !important; background: #f6f9fd; }
+.invoice-create-info > label, .retail-direction-field, .retail-purchase-customer-field, .retail-form-field, .retail-discount-field { display: grid; gap: 8px; min-width: 0; font-weight: 750; font-size: 14px; color: #304f73; }
+:is(.invoice-create-page,.retail-sales-page) .MuiInputBase-root { min-height: 46px; border: 1px solid var(--invoice-field-border) !important; border-radius: 8px; background: #fff; box-shadow: none; }
+:is(.invoice-create-page,.retail-sales-page) .MuiInputBase-root:focus-within { border-color: #2459d6 !important; box-shadow: 0 0 0 3px #2459d612; }
+:is(.invoice-create-page,.retail-sales-page) .MuiOutlinedInput-notchedOutline { border: 0 !important; }
+:is(.invoice-create-page,.retail-sales-page) .MuiInputBase-root input { border: 0 !important; box-shadow: none !important; background: transparent !important; min-width: 0; font-size: 16px; }
+:is(.invoice-create-page,.retail-sales-page) .MuiInputBase-root.Mui-disabled { background: #edf2f8; border-color: #dce4ee !important; }
+:is(.invoice-create-page,.retail-sales-page) .MuiInputBase-root.Mui-disabled input { -webkit-text-fill-color: #5d718b; }
+.invoice-create-page .invoice-create-workspace, .retail-sales-page .retail-sales-grid { display: grid; grid-template-columns: minmax(0,.85fr) minmax(0,1.15fr) !important; gap: 20px; align-items: start; }
+:is(.invoice-create-products-panel,.invoice-create-items-panel,.retail-products-panel,.retail-invoice-panel) > .panel-heading { padding-bottom: 14px; margin-bottom: 16px; border-bottom: 1px solid #e6edf5; }
+:is(.invoice-create-products-panel,.invoice-create-items-panel,.retail-products-panel,.retail-invoice-panel) > .panel-heading h2 { font-size: 19px; color: #1b3c66; }
+:is(.invoice-create-products-panel,.invoice-create-items-panel,.retail-products-panel,.retail-invoice-panel) > .panel-heading p { line-height: 1.8; font-size: 13px; }
+:is(.invoice-create-page,.retail-sales-page) .MuiTableHead-root .MuiTableCell-root { background: #eef4fc; color: #345478; font-weight: 800; padding-block: 14px; }
+.invoice-create-page .invoice-create-notes-card, .retail-sales-page .retail-payments-section { padding: 16px; background: #f8faff; border: 1px solid #dce6f4; border-radius: 10px; margin-top: 18px; }
+.invoice-create-page .invoice-create-total, .retail-sales-page .retail-net-total { padding: 16px; border-radius: 10px; background: #edf4ff; border: 1px solid #cfdef5; color: #204f96; }
+:is(.invoice-create-actions,.retail-sales-page) .btn-primary, .retail-sales-page .retail-confirm-sale { min-height: 48px; border-radius: 9px; font-weight: 800; font-size: 15px; }
+.invoice-create-actions { padding: 14px; background: #fff; border: 1px solid #dce5f0; border-radius: 10px; justify-content: flex-end; }
+@media (max-width: 1100px) { .invoice-create-page .invoice-create-info { grid-template-columns: repeat(2,minmax(0,1fr)) !important; } }
+@media (max-width: 900px) { .invoice-create-page .invoice-create-workspace, .retail-sales-page .retail-sales-grid { grid-template-columns: minmax(0,1fr) !important; } }
+@media (max-width: 640px) {
+ .invoice-create-page .invoice-create-info { grid-template-columns: minmax(0,1fr) !important; padding: 16px !important; }
+ :is(.invoice-create-page,.retail-sales-page) .panel { padding: 14px; }
+ :is(.invoice-create-page,.retail-sales-page) > .page-heading { padding: 14px 16px; }
+}
+
+@media (max-width: 640px) { .app-form-dialog-body .external-manufacturing-order-fields > * { grid-column: auto !important; min-width: 0; } }
+
+:is(.invoice-create-page,.retail-sales-page) .MuiTableHead-root .MuiTableCell-root { white-space: nowrap !important; min-width: 90px; }
+.invoice-create-page .invoice-create-table { min-width: 780px !important; }
+
+.retail-sales-page > .retail-direction-field { display: grid !important; grid-template-columns: minmax(0,340px); align-content: start; justify-content: start; width: 100%; max-width: 100%; padding: 20px; gap: 9px; background: #f6f9fd; border: 1px solid #d8e3f0; border-radius: 12px; }
+:is(.invoice-create-page,.retail-sales-page) .panel-heading h2:has(svg) { display: flex; align-items: center; gap: 8px; }
+:is(.invoice-create-search,.retail-products-search) .MuiFormControl-root { flex: 1; min-width: 0; width: 100%; }
+:is(.invoice-create-page,.retail-sales-page) :is(.invoice-create-search,.retail-products-search) .MuiInputBase-root { border: 0 !important; background: transparent; box-shadow: none; width: 100%; }
+@media (max-width: 640px) { .retail-sales-page > .retail-direction-field { grid-template-columns: minmax(0,1fr); padding: 16px; } }
+
+/* Shared invoice structure, not just shared colours. */
+.owner-shell .page-content:has(:is(.invoice-create-page,.retail-sales-page)) { width: 100%; max-width: 1680px !important; padding-inline: 24px !important; }
+:is(.invoice-create-page,.retail-sales-page) { gap: 22px; }
+:is(.invoice-create-page,.retail-sales-page) > .page-heading { margin: 0; min-height: 126px; align-items: center; }
+:is(.invoice-create-page,.retail-sales-page) > .page-heading h1 { font-size: 28px; line-height: 1.6; margin: 0; }
+:is(.invoice-create-page,.retail-sales-page) .invoice-editor-info { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)) !important; gap: 18px; align-items: end; padding: 20px !important; margin: 0; background: #f6f9fd; }
+.invoice-editor-info > :is(label,div), .invoice-editor-info .retail-form-field { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; font-size: 14px; font-weight: 750; color: #304f73; }
+.invoice-editor-info :is(.MuiFormControl-root,.MuiInputBase-root) { width: 100%; min-width: 0; margin: 0; }
+.invoice-editor-info .MuiInputBase-root { height: 48px !important; min-height: 48px !important; }
+.invoice-editor-static-field > strong { display: flex; align-items: center; min-width: 0; height: 48px; padding: 10px 14px; border: 1px solid #dce4ee; border-radius: 8px; background: #edf2f8; font-size: 15px; font-weight: 500; color: #5d718b; }
+:is(.invoice-create-page,.retail-sales-page) .invoice-editor-workspace { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)) !important; gap: 20px; align-items: start; margin: 0; }
+:is(.invoice-editor-products,.invoice-editor-cart) { min-width: 0; padding: 20px !important; }
+:is(.invoice-editor-products,.invoice-editor-cart) > .panel-heading { min-height: 78px; display: flex; align-items: flex-start; padding-bottom: 14px; margin-bottom: 16px; }
+:is(.invoice-editor-products,.invoice-editor-cart) > .panel-heading h2 { font-size: 20px; line-height: 1.6; margin: 0 0 5px; }
+:is(.invoice-editor-products,.invoice-editor-cart) > .panel-heading h2 > svg { display: none; }
+:is(.invoice-editor-products,.invoice-editor-cart) > .panel-heading p { margin: 0; font-size: 13px; line-height: 1.8; }
+:is(.invoice-create-search,.retail-products-search) { width: 100%; min-height: 50px; border: 1px solid #cbdaf0; border-radius: 9px; padding: 0 12px; margin: 0 0 14px; display: flex; align-items: center; gap: 8px; background: #f8faff; }
+.invoice-editor-products .table-scroll { min-height: 225px; max-height: 365px; overflow: auto; }
+.invoice-editor-products .MuiTable-root { min-width: 550px !important; }
+.invoice-editor-products .MuiTableHead-root { position: sticky; top: 0; z-index: 1; }
+.invoice-editor-products .empty-state, .invoice-editor-products .invoice-create-search-empty { min-height: 150px; padding: 20px; margin: 0; border: 0; background: #f8faff; }
+.invoice-editor-cart :is(.invoice-create-table-scroll,.retail-cart-table-scroll) { min-height: 180px; margin: 0; }
+.invoice-editor-cart .MuiTable-root { min-width: 780px !important; }
+.invoice-editor-cart .empty-state { min-height: 90px; }
+.invoice-editor-notes { margin: 18px 0 0; padding: 16px; background: #f8faff; border: 1px solid #dce6f4; border-radius: 10px; }
+.invoice-editor-notes .MuiInputBase-root { background: #fff; }
+.invoice-editor-notes textarea { min-height: 112px; }
+.invoice-editor-summary { display: grid; gap: 14px; margin-top: 18px; padding: 16px; border: 1px solid #dce6f4; border-radius: 10px; background: #f8faff; }
+.invoice-editor-summary > label { display: grid; gap: 8px; color: #304f73; font-size: 14px; font-weight: 750; }
+.invoice-editor-summary .retail-calculation-row, .invoice-editor-summary .retail-net-total { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.invoice-editor-summary .retail-net-total { margin: 0; min-height: 64px; }
+.invoice-editor-actions { width: 100%; min-height: 80px; margin: 0; gap: 12px; align-items: center; }
+.invoice-editor-actions > .retail-confirm-sale { width: auto !important; margin: 0 !important; min-width: 200px; }
+@media (max-width: 1100px) { :is(.invoice-create-page,.retail-sales-page) .invoice-editor-info { grid-template-columns: repeat(2,minmax(0,1fr)) !important; } }
+@media (max-width: 900px) { :is(.invoice-create-page,.retail-sales-page) .invoice-editor-workspace { grid-template-columns: minmax(0,1fr) !important; } }
+@media (max-width: 640px) {
+ .owner-shell .page-content:has(:is(.invoice-create-page,.retail-sales-page)) { padding-inline: 12px !important; }
+ :is(.invoice-create-page,.retail-sales-page) .invoice-editor-info { grid-template-columns: minmax(0,1fr) !important; padding: 16px !important; }
+ :is(.invoice-editor-products,.invoice-editor-cart) { padding: 14px !important; }
+ :is(.invoice-create-page,.retail-sales-page) > .page-heading h1 { font-size: 23px; }
+ .invoice-editor-actions > button { flex: 1 1 150px; }
+}
+
+/* Prefer the invoice itself: product picker one third, invoice two thirds. */
+:is(.invoice-create-page,.retail-sales-page) .invoice-editor-workspace { grid-template-columns: minmax(290px,.65fr) minmax(0,1.35fr) !important; }
+.invoice-editor-products .MuiTable-root { min-width: 420px !important; }
+.invoice-editor-products .MuiTableCell-root { font-size: 12px; padding: 8px !important; }
+.invoice-editor-products > .panel-heading { min-height: 64px; }
+.invoice-editor-products .table-scroll { min-height: 180px; }
+.invoice-search-status { color: #617994; font-size: 12px; margin: 12px 0 0; }
+@media (max-width: 900px) { :is(.invoice-create-page,.retail-sales-page) .invoice-editor-workspace { grid-template-columns: minmax(0,1fr) !important; } }
+/* Keep both invoice editors aligned with the same page edges. */
+:is(.invoice-create-page,.retail-sales-page) { width: 100% !important; max-width: none !important; margin: 0 !important; padding: 0 !important; }
+.app-form-dialog-body :is(.all-invoices-expanded,.customer-invoice-details,.retail-invoice-details) { width: 100%; max-width: none; margin: 0; box-shadow: none; }
+.app-form-dialog-body :is(.all-invoices-items-scroll,.customer-invoice-items-scroll,.draft-invoice-items-scroll,.retail-items-wrapper) { max-width: 100%; overflow-x: auto; }
+@media (max-width: 640px) { .app-form-dialog-body :is(.all-invoices-items-table,.customer-invoice-items-table,.retail-items-table) { min-width: 600px; } }
+/* Invoice details are portaled outside their source page, so style them in the dialog. */
+.app-form-dialog .app-form-dialog-body:has(.retail-invoice-details) { background: #f7f9fc; }
+.app-form-dialog .retail-invoice-details { display: grid; gap: 20px; padding: 0; border: 0; }
+.app-form-dialog .retail-details-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 16px 18px; border: 1px solid #dce7f3; border-radius: 12px; background: #fff; }
+.app-form-dialog .retail-details-heading h3 { display: none; }
+.app-form-dialog .retail-details-heading p { margin: 0; font-size: 14px; font-weight: 700; color: #17324f; }
+.app-form-dialog .retail-details-date { color: #657993; font-size: 13px; }
+.app-form-dialog .retail-details-meta { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.app-form-dialog .retail-details-meta > div { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px; border: 1px solid #dce7f3; border-radius: 12px; background: #fff; }
+.app-form-dialog .retail-details-meta span, .app-form-dialog .retail-invoice-totals span { color: #64748b; font-size: 12px; }
+.app-form-dialog .retail-details-meta strong { color: #17324f; font-size: 16px; overflow-wrap: anywhere; }
+.app-form-dialog .retail-items-wrapper { width: 100%; border: 1px solid #dce7f3; border-radius: 12px; background: #fff; overflow-x: auto; }
+.app-form-dialog .retail-items-table { width: 100%; min-width: 540px; border-collapse: collapse; text-align: right; }
+.app-form-dialog .retail-items-table .MuiTableCell-head { padding: 13px 16px; background: #eaf1fa; color: #304f73; font-weight: 750; white-space: nowrap; }
+.app-form-dialog .retail-items-table .MuiTableCell-body { padding: 13px 16px; color: #334155; }
+.app-form-dialog .retail-items-table .note-table-row .MuiTableCell-root { background: #f7f9fc; color: #516782; }
+.app-form-dialog .retail-invoice-totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.app-form-dialog .retail-invoice-totals > div { display: flex; flex-direction: column; justify-content: center; gap: 8px; min-width: 0; padding: 16px; border: 1px solid #dce7f3; border-radius: 12px; background: #fff; }
+.app-form-dialog .retail-invoice-totals strong { color: #17324f; font-size: 19px; font-weight: 800; overflow-wrap: anywhere; }
+.app-form-dialog .retail-invoice-totals .retail-final-total { background: #eaf3ff; border-color: #b9d5fa; }
+.app-form-dialog .retail-invoice-totals .retail-final-total strong { color: #1762ad; }
+@media (max-width: 700px) { .app-form-dialog .retail-details-meta, .app-form-dialog .retail-invoice-totals { grid-template-columns: 1fr; } .app-form-dialog .retail-invoice-details { gap: 14px; } .app-form-dialog .retail-details-heading { padding: 13px; } }
+/* Let the text field occupy the search bar instead of keeping its MUI default width. */
+:is(.global-search,.local-search,.retail-search-box,.invoice-create-search) > .MuiFormControl-root { flex: 1 1 0; width: 100%; min-width: 0; max-width: none; margin: 0; }
+:is(.global-search,.local-search,.retail-search-box,.invoice-create-search) .MuiInputBase-root { width: 100%; min-width: 0; background: transparent; box-shadow: none; }
+:is(.global-search,.local-search,.retail-search-box,.invoice-create-search) .MuiOutlinedInput-notchedOutline { border: 0 !important; }
+:is(.global-search,.local-search,.retail-search-box,.invoice-create-search) .MuiInputBase-input { width: 100%; min-width: 0; padding-inline: 0 !important; text-align: right; }
+:is(.global-search,.local-search,.retail-search-box,.invoice-create-search) > svg,
+:is(.global-search,.local-search,.retail-search-box,.invoice-create-search) > .MuiButton-root { flex: 0 0 auto; }
+:is(.returns-waste-search,.stock-movement-search) > input { flex: 1 1 0; width: 100%; min-width: 0; }

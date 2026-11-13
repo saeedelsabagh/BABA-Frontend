@@ -1,3 +1,5 @@
+import FormDialog from "./FormDialog.jsx";
+import AuthenticatedImage from "./AuthenticatedImage.jsx";
 import { MuiInput, MuiSelect } from "./MuiControls.jsx";
 import NoteField from "./NoteField.jsx";
 import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
@@ -312,10 +314,11 @@ export default function Transactions({
           <Button
             type="button"
             className="btn-secondary"
+            aria-label="إضافة صورة إيصال"
+            title="إضافة صورة إيصال"
             onClick={() => fileRef.current?.click()}
           >
             <Upload size={19} />
-            تصوير / رفع إيصال
           </Button>
 
           <MuiInput
@@ -339,7 +342,7 @@ export default function Transactions({
       </div>
 
       {showForm && (
-        <form
+        <FormDialog title={editingTransaction ? "تعديل المعاملة" : "إضافة معاملة"} onClose={() => { setShowForm(false); setEditingTransaction(null); removeImage(); }} busy={saving}><form
           className="panel form-grid transactions-form"
           onSubmit={save}
         >
@@ -361,7 +364,7 @@ export default function Transactions({
                 </Button>
               </div>
 
-              <img
+              <AuthenticatedImage
                 src={imageUrl}
                 alt="صورة الإيصال المرفوع"
                 className="receipt-preview transactions-receipt-preview"
@@ -524,7 +527,7 @@ export default function Transactions({
               إلغاء
             </Button>
           </div>
-        </form>
+        </form></FormDialog>
       )}
 
       <section className="panel transactions-table-panel">
@@ -640,7 +643,7 @@ export default function Transactions({
                           });
                         }}
                       >
-                        <img src={transaction.receiptImage} alt="معاينة الإيصال" loading="lazy" />
+                        <AuthenticatedImage src={transaction.receiptImage} alt="معاينة الإيصال" loading="lazy" />
                         <span>عرض الإيصال</span>
                       </button>
                     ) : (
@@ -721,7 +724,7 @@ export default function Transactions({
               </div>
             </div>
             <div className="receipt-preview-image-viewport">
-              <img src={previewReceipt.src} alt={previewReceipt.alt} style={{ width: `${previewZoom}%` }} />
+              <AuthenticatedImage src={previewReceipt.src} alt={previewReceipt.alt} style={{ width: `${previewZoom}%` }} />
             </div>
           </section>
         </div>

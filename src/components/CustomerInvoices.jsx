@@ -1,5 +1,6 @@
-﻿import { MuiInput } from "./MuiControls.jsx";
+import { MuiInput } from "./MuiControls.jsx";
 import NoteField from "./NoteField.jsx";
+import FormDialog from "./FormDialog.jsx";
 import {
   Button,
   Table,
@@ -38,7 +39,7 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
   const fetchPage = useCallback(async (page, size) => {
     if (!customer?.id) return { content: [], totalElements: 0, hasNext: false };
     const response = await api.invoices.page({
-      page, size, customerId: customer.id, direction: "SALE", excludeCancelled: true, keyword: search.trim(),
+      page, size, customerId: customer.id, direction: "SALE", status: "CONFIRMED", keyword: search.trim(),
     });
     return { ...response, content: (response.content || []).map((invoice) => toInvoiceView(invoice)) };
   }, [customer?.id, search]);
@@ -227,7 +228,7 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
                 );
 
                 return (
-                  <>
+                  <Fragment key={invoice.id}>
                     <TableRow
                       key={invoice.id}
                       className={
@@ -394,11 +395,7 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
                     </TableRow>
 
                     {expanded && (
-                      <TableRow key={`${invoice.id}-items`}>
-                        <TableCell
-                          colSpan={7}
-                          className="customer-invoice-details-cell"
-                        >
+                      <FormDialog title={`تفاصيل الفاتورة ${invoice.invoiceNumber || invoice.id}`} onClose={() => setExpandedInvoice(null)} maxWidth="lg">
                           <div className="customer-invoice-details">
                             <h3>أصناف الفاتورة {invoice.id}</h3>
 
@@ -600,10 +597,9 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
                                               {isEditingItem
                                                 ? <NoteField compact label={`ملاحظة الصنف: ${item.name ?? item.productName ?? ""}`} value={editForm.notes} onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })} />
                                                 : <><strong>ملاحظة الصنف:</strong> {item.notes}</>}
-                                            </TableCell>
-                                          </TableRow>
-                                        )}
-                                        </Fragment>
+                                            </TableCell></TableRow>
+                                    )}
+                                    </Fragment>
                                       );
                                     },
                                   )}
@@ -621,10 +617,9 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
                               </Table>
                             </div>
                           </div>
-                        </TableCell>
-                      </TableRow>
+                        </FormDialog>
                     )}
-                  </>
+                  </Fragment>
                 );
               })}
 

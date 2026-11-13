@@ -3,6 +3,7 @@ import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/m
 import { Check, ChevronDown, ChevronUp, Search, X, Pencil, Trash2, Save, Printer } from "lucide-react";
 import { MuiInput } from "./MuiControls.jsx";
 import NoteField from "./NoteField.jsx";
+import FormDialog from "./FormDialog.jsx";
 import { api } from "../api/baba.js";
 import { printInvoice } from "../printInvoice.js";
 import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
@@ -122,7 +123,7 @@ export default function DraftInvoices({ paymentSummary = {}, onConfirm, onCancel
                         <Button type="button" className="btn-secondary" disabled={busy} onClick={() => cancel(invoice)}>إلغاء المسودة</Button>
                       </div></TableCell>
                     </TableRow>
-                    {expanded && <TableRow key={`${invoice.id}-details`}><TableCell colSpan={7} className="details-cell">
+                    {expanded && <FormDialog title={`تفاصيل الفاتورة ${invoice.invoiceNumber || invoice.id}`} onClose={() => setExpandedId(null)} maxWidth="lg">
                       <div className="invoice-expanded all-invoices-expanded">
                         <h3>أصناف الفاتورة {invoice.id}</h3>
                         <div className="table-scroll draft-invoice-items-scroll">
@@ -152,7 +153,7 @@ export default function DraftInvoices({ paymentSummary = {}, onConfirm, onCancel
                           </Table>
                         </div>
                       </div>
-                    </TableCell></TableRow>}
+                    </FormDialog>}
                   </Fragment>
                 );
               })}

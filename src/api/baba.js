@@ -1,9 +1,13 @@
+import { clearSession } from "./authSession.js";
 const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8081";
 
 const arabicApiError = (message, status) => {
   const text = String(message || "").trim();
   if (/[\u0600-\u06FF]/.test(text)) return text;
 
+  if (status === 401) return "بيانات الدخول غير صحيحة أو انتهت الجلسة.";
+  if (status === 403) return "ليست لديك صلاحية لتنفيذ هذا الإجراء.";
+  if (status === 429) return "محاولات كثيرة. انتظر دقيقة ثم حاول مرة أخرى.";
   const normalized = text.toLowerCase();
   if (normalized.includes("insufficient stock") || normalized.includes("stock")) {
     const requested = text.match(/requested\s+(\d+)/i)?.[1];
@@ -33,22 +37,36 @@ const arabicApiError = (message, status) => {
   return "حدث خطأ أثناء تنفيذ الطلب. حاول مرة أخرى.";
 };
 
+let csrfToken = null;
+let csrfPending = null;
+async function ensureCsrf() {
+ if (csrfToken) return csrfToken;
+ if (!csrfPending) csrfPending = fetch(API_BASE_URL + "/api/auth/csrf", { credentials: "include", cache: "no-store" })
+  .then(async response => {
+   if (!response.ok) throw new Error("تعذر تهيئة الجلسة. حاول تحديث الصفحة.");
+   const body = await response.json();
+   if (!body.token) throw new Error("تعذر تهيئة حماية الطلب.");
+   csrfToken = body.token; return csrfToken;
+  }).finally(() => { csrfPending = null; });
+ return csrfPending;
+}
 async function request(path, options = {}) {
-  let response;
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      cache: "no-store",
-      ...options,
-    });
-  } catch {
-    throw new Error("تعذر الاتصال بالخادم. تأكد من تشغيل الباك إند ثم حاول مرة أخرى.");
-  }
-  if (response.status === 204) return null;
-  const body = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(arabicApiError(body.message || body.error, response.status));
-  }
-  return body;
+ const method = (options.method || "GET").toUpperCase();
+ const unsafe = !["GET", "HEAD", "OPTIONS"].includes(method);
+ const headers = new Headers(options.headers);
+ headers.set("X-BABA-Session", "cookie");
+ if (unsafe) headers.set("X-CSRF-TOKEN", await ensureCsrf());
+ let response;
+ try {
+  response = await fetch(API_BASE_URL + path, { cache: "no-store", ...options, method, credentials: "include", headers });
+ } catch {
+  throw new Error("تعذر الاتصال بالخادم. تأكد من تشغيل الباك إند ثم حاول مرة أخرى.");
+ }
+ if (response.status === 401 && !["/api/auth/login", "/api/auth/register"].includes(path)) clearSession();
+ if (response.status === 204) return null;
+ const body = await response.json().catch(() => ({}));
+ if (!response.ok) throw new Error(arabicApiError(body.message || body.error, response.status));
+ return body;
 }
 
 const json = (method, body) => ({
@@ -79,6 +97,7 @@ export const api = {
     remove: (id) => request(`/api/customers/${id}`, { method: "DELETE" }),
   },
   products: {
+    invoiceOptions: (params, options = {}) => request(`/api/products/invoice-options${query(params)}`, options),
     list: () => request("/api/products"),
     create: (data) => request("/api/products", json("POST", data)),
     update: (id, data) => request(`/api/products/${id}`, json("PUT", data)),

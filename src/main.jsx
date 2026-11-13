@@ -1,8 +1,9 @@
 import { CssBaseline, ThemeProvider, createTheme } from "@mui/material";
 import React from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App.jsx";
+import AuthGate from "./components/AuthGate.jsx";
 import "./style.css";
+import "./responsive.css";
 
 const theme = createTheme({
   direction: "rtl",
@@ -27,7 +28,7 @@ createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <ThemeProvider theme={theme}>
       <CssBaseline />
-      <App />
+      <AuthGate />
     </ThemeProvider>
   </React.StrictMode>
 );

@@ -1,5 +1,6 @@
 import { MuiInput } from "./MuiControls.jsx";
 import NoteField from "./NoteField.jsx";
+import FormDialog from "./FormDialog.jsx";
 import {
   Button,
   Table,
@@ -162,7 +163,7 @@ export default function AllInvoices({ invoices = [], paymentSummary = {}, onRefr
                 const isExpanded = expanded === inv.id;
 
                 return (
-                  <>
+                  <Fragment key={inv.id}>
                     <TableRow
                       key={inv.id}
                       hover
@@ -210,8 +211,7 @@ export default function AllInvoices({ invoices = [], paymentSummary = {}, onRefr
                     </TableRow>
 
                     {isExpanded && (
-                      <TableRow key={`${inv.id}-details`}>
-                        <TableCell colSpan={7} className="details-cell">
+                      <FormDialog title={`تفاصيل الفاتورة ${inv.invoiceNumber || inv.id}`} onClose={() => setExpanded(null)} maxWidth="lg">
                           <div className="invoice-expanded all-invoices-expanded">
                             <div className="expanded-heading">
                               <div>
@@ -287,8 +287,7 @@ export default function AllInvoices({ invoices = [], paymentSummary = {}, onRefr
                                           {editingItem === item.id
                                             ? <NoteField compact label={`ملاحظة الصنف: ${item.name}`} value={itemNotes} onChange={(event) => setItemNotes(event.target.value)} />
                                             : <><strong>ملاحظة الصنف:</strong> {item.notes}</>}
-                                        </TableCell>
-                                      </TableRow>
+                                        </TableCell></TableRow>
                                     )}
                                     </Fragment>
                                   ))}
@@ -318,10 +317,9 @@ export default function AllInvoices({ invoices = [], paymentSummary = {}, onRefr
 
                             </div>
                           </div>
-                        </TableCell>
-                      </TableRow>
+                        </FormDialog>
                     )}
-                  </>
+                  </Fragment>
                 );
               })}
             </TableBody>

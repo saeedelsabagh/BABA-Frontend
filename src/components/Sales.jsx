@@ -1,3 +1,4 @@
+import useInvoiceProductSearch from "./useInvoiceProductSearch.js";
 import { MuiInput, MuiSelect } from "./MuiControls.jsx";
 import NoteField from "./NoteField.jsx";
 import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
@@ -5,6 +6,7 @@ import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/m
 import { Fragment, useMemo, useState } from "react";
 import {
   Search,
+  ArrowRight,
   Plus,
   Trash2,
   ShoppingCart,
@@ -39,6 +41,7 @@ export default function RetailSales({
   customers = [],
   customerPrices = [],
   onCompleteSale,
+  onBack,
 }) {
   const [direction, setDirection] = useState("SALE");
   const [search, setSearch] = useState("");
@@ -64,40 +67,8 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
   const matchedPurchaseCustomer = fixedPriceCustomers.find(
     (row) => String(row.id) === String(purchaseCustomerId),
   );
-  const availableProducts = useMemo(() => {
-    const term = normalizeSearch(search);
-    if (direction === "PURCHASE") {
-      if (!purchaseCustomerId) return [];
-      return warehouses.flatMap((warehouse) => products.map((product) => {
-        const stock = (warehouse.stockItems || []).find((row) => String(row.productId) === String(product.id));
-        const fixedPrice = customerPrices.find((row) => String(row.customerId) === String(purchaseCustomerId) && String(row.productId) === String(product.id))?.price;
-        return {
-          ...product,
-          id: `${product.id}:${warehouse.id}`,
-          productId: product.id,
-          warehouseId: warehouse.id,
-          warehouseName: warehouse.name,
-          quantity: Number(stock?.quantity || 0),
-          purchaseUnitPrice: fixedPrice == null ? null : Number(fixedPrice),
-        };
-      })).filter((product) => product.purchaseUnitPrice !== null && normalizeSearch(`${product.name} ${product.code || ""}`).includes(term));
-    }
-    return warehouses.flatMap((warehouse) => (warehouse.stockItems || [])
-      .filter((stock) => Number(stock.quantity) > 0)
-      .map((stock) => {
-        const product = products.find((item) => item.id === stock.productId);
-        return product ? {
-          ...product,
-          id: `${product.id}:${warehouse.id}`,
-          productId: product.id,
-          warehouseId: warehouse.id,
-          warehouseName: warehouse.name,
-          quantity: Number(stock.quantity),
-        } : null;
-      })
-      .filter((product) => product && normalizeSearch(`${product.name} ${product.code || ""}`).includes(term))
-    );
-  }, [products, warehouses, search, direction, purchaseCustomerId, customerPrices]);
+  const remoteProducts = useInvoiceProductSearch({ keyword: search, invoiceType: "SMALL_WHOLESALE", direction, customerId: direction === "PURCHASE" ? purchaseCustomerId : null });
+  const availableProducts = useMemo(() => remoteProducts.items.map(option => ({ ...option, name: option.productName, price: Number(option.unitPrice), retailPrice: Number(option.unitPrice), purchaseUnitPrice: Number(option.unitPrice), quantity: direction === "PURCHASE" ? 2147483647 : Number(option.quantity) })), [remoteProducts.items, direction]);
   const subtotal = cart.reduce(
     (sum, item) => sum + item.price * item.quantity,
     0,
@@ -142,6 +113,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
         warehouseName: product.warehouseName,
         name: product.name,
         price,
+        catalogPrice: price,
         quantity: 1,
         stock,
       }];
@@ -232,12 +204,15 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
       direction,
       purchaseCustomerId: direction === "PURCHASE" ? Number(purchaseCustomerId) : null,
       purchaseCustomerName: direction === "PURCHASE" ? matchedPurchaseCustomer?.name : null,
-      items: cart.map((item) => ({
+      customer, phone, notes: saleNotes.trim() || null,
+      items: cart.map((item, index) => ({
         productId: item.productId,
         warehouseId: item.warehouseId,
         name: item.name,
         quantity: item.quantity,
         price: item.price,
+        catalogPrice: item.catalogPrice ?? item.price,
+        notes: item.notes?.trim() || null,
         total: item.price * item.quantity,
       })),
       subtotal,
@@ -273,11 +248,11 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
   };
 
   return (
-    <div className="page-stack retail-sales-page" dir="rtl">
+    <div className="page-stack retail-sales-page" dir="rtl"><Button type="button" className="back-button invoice-create-back" onClick={onBack}><ArrowRight size={20} /> الرجوع للفواتير</Button>
       <div className="page-heading retail-sales-heading">
         <div>
           <p className="eyebrow">{direction === "PURCHASE" ? "المشتريات" : "المبيعات"}</p>
-          <h1>{direction === "PURCHASE" ? "فاتورة شراء" : "البيع القطاعي"}</h1>
+          <h1>{direction === "PURCHASE" ? "فاتورة شراء" : "إنشاء فاتورة قطاعي جديدة"}</h1>
           <p className="muted">
             {direction === "PURCHASE" ? "إضافة الأصناف للمخزون بسعر الشراء المسجل." : "بيع سريع للعملاء داخل المحل."}
           </p>
@@ -289,7 +264,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
         </div>
       </div>
 
-      <label className="retail-direction-field">
+      <section className="panel form-grid invoice-editor-info"><label className="retail-direction-field">
         اتجاه الفاتورة
         <MuiSelect value={direction} onChange={(event) => {
           setDirection(event.target.value);
@@ -300,8 +275,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
           <option value="SALE">بيع — خصم من المخزون</option>
           <option value="PURCHASE">شراء — إضافة للمخزون</option>
         </MuiSelect>
-      </label>
-      {direction === "PURCHASE" && <label className="retail-purchase-customer-field">
+      </label>{direction === "PURCHASE" && <label className="retail-purchase-customer-field">
         العميل الذي تشتري منه
         <MuiInput
           value={purchaseCustomerName}
@@ -320,11 +294,34 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
         <datalist id="retail-purchase-fixed-price-customers">
           {fixedPriceCustomers.map((row) => <option key={row.id} value={row.name} />)}
         </datalist>
-      </label>}
+      </label>}{direction === "SALE" && <><div className="retail-form-field">
+  <label htmlFor="customerName">اسم العميل</label>
+  <MuiInput
+    id="customerName"
+    type="text"
+    name="customer"
+    placeholder="اكتب اسم العميل"
+    value={customer}
+    onChange={(e) => setCustomer(e.target.value)}
+    required
+  />
+</div><div className="retail-form-field">
+  <label htmlFor="customerPhone">رقم تليفون العميل</label>
+  <MuiInput
+    id="customerPhone"
+    type="tel"
+    name="phone"
+    placeholder="مثال: 01012345678"
+    value={phone}
+    onChange={(e) => setPhone(e.target.value)}
+    dir="ltr"
+    autoComplete="tel"
+  />
+</div></>}<div className="invoice-editor-static-field"><span>تاريخ الفاتورة</span><strong>{new Date().toLocaleDateString("ar-EG")}</strong></div></section>
 
-      <div className="retail-sales-grid">
+      <div className="retail-sales-grid invoice-editor-workspace">
         {/* اختيار الأصناف */}
-        <section className="panel retail-products-panel">
+        <section className="panel retail-products-panel invoice-editor-products">
           <div className="panel-heading retail-sales-panel-heading">
             <div>
               <h2>
@@ -352,7 +349,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
             {search && <Button type="button" className="small-icon" title="مسح البحث" aria-label="مسح البحث" onClick={() => setSearch("")}><X size={17} /></Button>}
           </label>
 
-          <div className="retail-products-list">
+          <div className="table-scroll invoice-editor-results-scroll"><Table className="invoice-editor-results-table"><TableHead><TableRow><TableCell>الصنف</TableCell><TableCell>المخزن</TableCell><TableCell>المتاح</TableCell><TableCell>السعر</TableCell><TableCell>إضافة</TableCell></TableRow></TableHead><TableBody>
             {availableProducts.map((product) => {
               const price = Number(
                 product.retailPrice ??
@@ -367,21 +364,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
               );
 
               return (
-                <div
-                  key={product.id}
-                  className="retail-product-item"
-                >
-                  <div className="retail-product-info">
-                    <strong>{product.name}</strong>
-                    <span className="muted">{product.warehouseName}</span>
-
-                    <div className="muted retail-product-meta">
-                      <span>{money(direction === "PURCHASE" ? product.purchaseUnitPrice : price)}</span>
-                      {direction === "SALE" && <span>المتاح: {stock}</span>}
-                    </div>
-                  </div>
-
-                  <Button
+                <TableRow key={product.id}><TableCell><strong>{product.name}</strong></TableCell><TableCell>{product.warehouseName || "—"}</TableCell><TableCell>{direction === "SALE" ? stock : "—"}</TableCell><TableCell>{money(direction === "PURCHASE" ? product.purchaseUnitPrice : price)}</TableCell><TableCell><Button
                     type="button"
                     className="btn-primary retail-add-product"
                     disabled={direction === "SALE" && stock < 1}
@@ -389,22 +372,21 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
                   >
                     <Plus size={18} />
                     إضافة
-                  </Button>
-                </div>
+                  </Button></TableCell></TableRow>
               );
             })}
 
             {!availableProducts.length && (
-              <div className="empty-state retail-products-empty">
+              <TableRow><TableCell colSpan={5}><div className="empty-state retail-products-empty">
                 <PackageEmpty />
                 لا توجد أصناف مطابقة للبحث.
-              </div>
+              </div></TableCell></TableRow>
             )}
-          </div>
-        </section>
+          </TableBody></Table></div>
+        {remoteProducts.error && <p className="notice" role="alert">{remoteProducts.error}</p>}{remoteProducts.loading && <p className="invoice-search-status" role="status">جارٍ تحميل الأصناف…</p>}{remoteProducts.hasMore && <Button type="button" onClick={remoteProducts.loadMore} disabled={remoteProducts.loading}>عرض المزيد من الأصناف</Button>}</section>
 
         {/* سلة البيع والحسابات */}
-        <section className="panel retail-invoice-panel">
+        <section className="panel retail-invoice-panel invoice-editor-cart">
           <div className="panel-heading retail-sales-panel-heading">
             <div>
               <h2>
@@ -419,24 +401,13 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
 
           <div className="table-scroll retail-cart-table-scroll">
             <Table className="retail-cart-table">
-              <TableHead>
-                <TableRow>
-                  <TableCell>الصنف</TableCell>
-                  <TableCell>الكمية</TableCell>
-                  <TableCell>سعر الوحدة</TableCell>
-                  <TableCell>الإجمالي</TableCell>
-                  <TableCell></TableCell>
-                </TableRow>
-              </TableHead>
+              <TableHead><TableRow><TableCell>م</TableCell><TableCell>الصنف</TableCell><TableCell>المخزن</TableCell><TableCell>الكمية</TableCell><TableCell>سعر الوحدة</TableCell><TableCell>الإجمالي</TableCell><TableCell></TableCell></TableRow></TableHead>
 
               <TableBody>
-                {cart.map((item) => (
-                  <Fragment key={item.id}><TableRow>
-                    <TableCell>
+                {cart.map((item, index) => (
+                  <Fragment key={item.id}><TableRow><TableCell>{index + 1}</TableCell><TableCell>
                       <strong>{item.name}</strong>
-                    </TableCell>
-
-                    <TableCell>
+                    </TableCell><TableCell>{item.warehouseName || "—"}</TableCell><TableCell>
                       <MuiInput
                         className="retail-quantity-input"
                         type="number"
@@ -451,21 +422,15 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
                         }
                         aria-label={`كمية ${item.name}`}
                       />
-                    </TableCell>
-
-                    <TableCell>
+                    </TableCell><TableCell>
                       <strong className="retail-fixed-unit-price" aria-label={`سعر الوحدة ${item.name}`}>
                         {money(item.price)}
                       </strong>
-                    </TableCell>
-
-                    <TableCell>
+                    </TableCell><TableCell>
                       <strong>
                         {money(item.price * item.quantity)}
                       </strong>
-                    </TableCell>
-
-                    <TableCell>
+                    </TableCell><TableCell>
                       <Button
                         type="button"
                         className="small-icon danger-icon"
@@ -481,13 +446,12 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
                       >
                         <Trash2 size={18} />
                       </Button>
-                    </TableCell>
-                  </TableRow><TableRow className="note-table-row"><TableCell colSpan={5}><NoteField compact label={`ملاحظة الصنف: ${item.name}`} value={item.notes} onChange={(event) => setCart((rows) => rows.map((row) => row.id === item.id ? { ...row, notes: event.target.value } : row))} /></TableCell></TableRow></Fragment>
+                    </TableCell></TableRow><TableRow className="note-table-row"><TableCell colSpan={7}><NoteField compact label={`ملاحظة الصنف: ${item.name}`} value={item.notes} onChange={(event) => setCart((rows) => rows.map((row) => row.id === item.id ? { ...row, notes: event.target.value } : row))} /></TableCell></TableRow></Fragment>
                 ))}
 
                 {!cart.length && (
                   <TableRow>
-                    <TableCell colSpan={5}>
+                    <TableCell colSpan={7}>
                       <div className="empty-state">
                         أضف الأصناف لبدء {direction === "PURCHASE" ? "الشراء" : "البيع"}.
                       </div>
@@ -499,7 +463,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
           </div>
 
           {/* الإجمالي والخصم */}
-          <div className="retail-calculations">
+          <div className="invoice-create-notes-card invoice-editor-notes"><NoteField label="ملاحظات الفاتورة" value={saleNotes} onChange={(event) => setSaleNotes(event.target.value)} rows={3} /></div><div className="retail-calculations invoice-editor-summary">
             <div className="retail-calculation-row">
               <span>إجمالي الأصناف</span>
               <strong>{money(subtotal)}</strong>
@@ -532,7 +496,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
             </div>
           </div>
 
-          <NoteField label="ملاحظات الفاتورة" value={saleNotes} onChange={(event) => setSaleNotes(event.target.value)} rows={3} />
+
 
           {/* تقسيم الدفع */}
           <div className="retail-payments-section">
@@ -622,32 +586,9 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
                 <strong>{money(remaining)}</strong>
               </div>
 
-<div className="retail-form-field">
-  <label htmlFor="customerName">اسم العميل</label>
-  <MuiInput
-    id="customerName"
-    type="text"
-    name="customer"
-    placeholder="اكتب اسم العميل"
-    value={customer}
-    onChange={(e) => setCustomer(e.target.value)}
-    required
-  />
-</div>
 
-<div className="retail-form-field">
-  <label htmlFor="customerPhone">رقم تليفون العميل</label>
-  <MuiInput
-    id="customerPhone"
-    type="tel"
-    name="phone"
-    placeholder="مثال: 01012345678"
-    value={phone}
-    onChange={(e) => setPhone(e.target.value)}
-    dir="ltr"
-    autoComplete="tel"
-  />
-</div>
+
+
 
               {overpaid > 0 && (
                 <p className="retail-overpaid-warning">
@@ -657,7 +598,10 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
             </div>
             </>}
 
-              <Button
+
+            </div>
+        </section>
+      </div><div className="form-actions invoice-create-actions invoice-editor-actions"><Button
                 type="button"
                 className="btn-primary retail-confirm-sale"
                 disabled={
@@ -669,10 +613,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
               >
                 <CheckCircle2 size={20} />
                 {saving ? "جارٍ الحفظ..." : direction === "PURCHASE" ? "تأكيد الشراء" : "تأكيد البيع"}
-              </Button>
-            </div>
-        </section>
-      </div>
+              </Button><Button type="button" className="btn-secondary" onClick={onBack}>إلغاء</Button></div>
     </div>
   );
 }

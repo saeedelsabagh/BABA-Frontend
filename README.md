@@ -42,7 +42,22 @@ Commit src/, public/, index.html, package.json, package-lock.json, vite.config.j
 
 All VITE_ environment values are visible to browser users. Never put secrets in them.
 
-## Current limitations
+## Authentication
 
-- The login component is a placeholder and is not connected to authentication. The logout navigation does not terminate a server session. Production access control requires backend authentication and authorization plus frontend integration.
-- There are currently no automated test or lint scripts. A successful build checks compilation; invoice, payment, stock, and printing workflows also need verification against a test backend.
+The backend security update is required for this frontend. Login and registration are connected to /api/auth. The browser session is kept in an HttpOnly cookie for 7 days from login. Reloading restores the session without extending its original expiry. Logout clears the cookie and revokes the account sessions. Browser writes include a CSRF token, and localStorage does not store login tokens.
+
+An administrator generates a registration code from the Registration Codes page. Each code has no expiry but permits only one successful EMPLOYEE registration. Codes can be revoked before use. Only a digest is stored by the backend; copy the code when it is first shown.
+
+The administrator Users page supports permanent deletion of login accounts. Existing business invoices/transactions are retained. Deleted accounts and their old tokens lose access. The current administrator cannot delete their own account.
+
+Employees currently have all existing business operations. Only administrators manage users/codes and access backend metrics. Fine-grained business permissions are deferred.
+
+The backend SECURITY.md explains how to configure JWT_SECRET and bootstrap the first administrator. Do not put these backend secrets into VITE_ variables.
+
+Receipt previews and printing load protected images using authenticated requests.
+
+## Verification
+
+npm run build
+
+The backend also has isolated security integration tests. Production deployment still needs a smoke test against the actual backend and MySQL configuration.

@@ -1,4 +1,4 @@
-﻿import { Button } from "@mui/material";
+import { Button } from "@mui/material";
 import {
   ResponsiveContainer,
   PieChart,
@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import {
   User,
+  Plus,
   Phone,
   Mail,
   Wallet,
@@ -80,7 +81,7 @@ export default function CustomerPage({
   const hasHistory = Number(invoiceSummary?.invoiceCount ?? customerInvoices.length) > 0 || customerTransactions.length > 0;
   const rating = !hasHistory
     ? { label: "بيانات غير كافية", tone: "neutral", description: "سجّل فواتير أو معاملات للعميل عشان يظهر تقييم واقعي." }
-    : (paymentRate !== null && paymentRate >= 90 && Number(customer.balance || 0) <= 0)
+    : (paymentRate !== null && paymentRate >= 90 && invoiceRemaining <= 0)
       ? { label: "عميل ملتزم", tone: "good", description: "نسبة السداد مرتفعة ومفيش رصيد متبقّي مسجل." }
       : (paymentRate !== null && paymentRate >= 60)
         ? { label: "متابعة عادية", tone: "medium", description: "فيه سداد مسجل، لكن راجع الفواتير والرصيد قبل تحديد موقف العميل." }
@@ -92,7 +93,7 @@ export default function CustomerPage({
   const transactionChart = [
     { name: "صافي الفواتير", value: netInvoiceTotal },
     { name: "التحصيلات", value: receiptTotal },
-    { name: "الرصيد المتبقي", value: Math.max(Number(customer.balance || 0), 0) },
+    { name: "الرصيد المتبقي", value: invoiceRemaining },
   ];
   const chartColors = ["#16845b", "#e8a23a"];
 
@@ -139,12 +140,12 @@ export default function CustomerPage({
         <div className="stat-card customer-profile-stat">
           <div className="stat-top"><span>إجمالي الفواتير</span><ReceiptText size={21} /></div>
           <strong>{money(invoiceTotal)}</strong>
-          <span>{customerInvoices.filter((invoice) => !invoice.isReturn).length} فاتورة بيع</span>
+          <span>{Number(invoiceSummary?.invoiceCount ?? customerInvoices.filter((invoice) => !invoice.isReturn).length)} فاتورة بيع</span>
         </div>
         <div className="stat-card customer-profile-stat customer-profile-return-stat">
-          <div className="stat-top"><span>إجمالي المرتجعات والتالف</span><ReceiptText size={21} /></div>
+          <div className="stat-top"><span>إجمالي المرتجعات</span><ReceiptText size={21} /></div>
           <strong>− {money(returnTotal)}</strong>
-          <span>{customerInvoices.filter((invoice) => invoice.isReturn).length} مستند مرتجع أو تالف</span>
+          <span>{Number(invoiceSummary?.returnCount ?? customerInvoices.filter((invoice) => invoice.isReturn).length)} عملية مرتجع</span>
         </div>
         <div className="stat-card customer-profile-stat">
           <div className="stat-top"><span>الصافي بعد المرتجعات</span><Wallet size={21} /></div>
@@ -237,7 +238,7 @@ export default function CustomerPage({
           <div className="customer-profile-detail-item"><Phone size={20} /><span className="customer-profile-detail-label">رقم الهاتف</span><strong>{customer.phone || "غير مسجل"}</strong></div>
           <div className="customer-profile-detail-item"><CreditCard size={20} /><span className="customer-profile-detail-label">نوع العميل</span><strong>{customer.category === "BIG_WHOLESALE" ? "جملة كبير" : "جملة متوسط"}</strong></div>
           <div className="customer-profile-detail-item"><Mail size={20} /><span className="customer-profile-detail-label">العنوان</span><strong>{customer.address || "غير مسجل"}</strong></div>
-          <div className="customer-profile-detail-item"><Wallet size={20} /><span className="customer-profile-detail-label">الرصيد الحالي</span><strong>{money(customer.balance)}</strong></div>
+          <div className="customer-profile-detail-item"><Wallet size={20} /><span className="customer-profile-detail-label">رصيد الحساب المسجل</span><strong>{money(customer.balance)}</strong></div>
         </div>
       </section>
 
