@@ -82,3 +82,37 @@
 @media (max-width: 760px) { .baba-auth-entry-footer .baba-auth-developer { align-items: center; } }
 
 .baba-session-loading { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 100dvh; background: #fbfbf8; color: #173843; font-size: 15px; }
+
+/* Dark entrance */
+html[data-theme="dark"] .baba-auth { --auth-ink: #e8f2f4; --auth-muted: #b1c5ca; background: #0b1424; color: var(--auth-ink); }
+html[data-theme="dark"] .baba-auth-brand { background: #0a202d; }
+html[data-theme="dark"] .baba-auth-entry { background: radial-gradient(ellipse at 0 0, #1d3440, transparent 60%), #111e2b; }
+html[data-theme="dark"] .baba-auth-entry-top,
+html[data-theme="dark"] .baba-auth-kicker,
+html[data-theme="dark"] .baba-auth-description,
+html[data-theme="dark"] .baba-auth-form-note,
+html[data-theme="dark"] .baba-auth-switch,
+html[data-theme="dark"] .baba-auth-entry-footer,
+html[data-theme="dark"] .baba-auth-field > label > span,
+html[data-theme="dark"] .baba-auth-field > small { color: #b0c2c7; }
+html[data-theme="dark"] .baba-auth-form-card h2,
+html[data-theme="dark"] .baba-auth-field > label { color: #e8f2f4; }
+html[data-theme="dark"] .baba-auth-form-icon,
+html[data-theme="dark"] .baba-auth-workspace,
+html[data-theme="dark"] .baba-auth-input { background: #1a303e; color: #d5e5e8; border-color: #45606c; }
+html[data-theme="dark"] .baba-auth .baba-auth-input > input { color: #f0f8fa; }
+html[data-theme="dark"] .baba-auth-input > button { color: #c3d5d9; }
+html[data-theme="dark"] .baba-auth-input > button:hover { background: #294553; }
+html[data-theme="dark"] .baba-auth-switch { border-color: #3d5660; }
+html[data-theme="dark"] .baba-auth-switch > button,
+html[data-theme="dark"] .baba-auth-developer strong,
+html[data-theme="dark"] .baba-auth-developer a,
+html[data-theme="dark"] .baba-auth-entry-footer .baba-auth-developer { color: #dcebee; }
+html[data-theme="dark"] .baba-auth-feature-front { background: #1b3743; color: #e9f1f3; }
+html[data-theme="dark"] .baba-auth-feature-front > span { color: #b4c9ce; }
+html[data-theme="dark"] .baba-auth-feature-icon { background: #2b4a51; color: #d9ece8; }
+html[data-theme="dark"] .baba-auth-mini-lines > i { background: #46606a; }
+html[data-theme="dark"] .baba-session-loading { background: #0b1424; color: #e8f2f4; }
+html[data-theme="dark"] .baba-auth-submit { background: #376e80; border-color: #376e80; }
+html[data-theme="dark"] .baba-auth-submit:hover:not(:disabled) { background: #4b8799; }
+.baba-auth-entry-footer { padding-bottom: 44px; }

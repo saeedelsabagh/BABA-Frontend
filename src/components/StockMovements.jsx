@@ -2,6 +2,7 @@ import FormDialog from "./FormDialog.jsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, ClipboardList, Pencil, Plus, Printer, RefreshCw, Search, Trash2 } from "lucide-react";
 import { api } from "../api/baba.js";
+import { printStockMovementsReport } from "../printStockMovements.js";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const dateValue = (value) => value ? String(value).slice(0, 10) : "";
@@ -143,6 +144,23 @@ export default function StockMovements({ products = [], warehouses = [], onRefre
       alert(e.message || "تعذر حذف الحركة.");
     }
   };
+  const printResults = () => {
+    try {
+      printStockMovementsReport({
+        rows: filtered,
+        filters: {
+          warehouse: warehouses.find((item) => String(item.id) === String(warehouseId))?.name,
+          product: filterProductText.trim() || products.find((item) => String(item.id) === String(productId))?.name,
+          type: { IN: "إضافة", OUT: "صرف", RETURN: "مرتجع", ADJUSTMENT: "تسوية" }[type],
+          fromDate,
+          toDate,
+          search: search.trim(),
+        },
+      });
+    } catch (error) {
+      alert(error.message || "تعذر طباعة حركات المخزون.");
+    }
+  };
   const resetFilters = () => { setSearch(""); setWarehouseId(""); setProductId(""); setFilterProductText(""); setShowFilterProductSuggestions(false); setType(""); setFromDate(""); setToDate(""); };
 
   return (
@@ -150,7 +168,7 @@ export default function StockMovements({ products = [], warehouses = [], onRefre
       <div className="page-heading stock-movements-heading">
         <div><p className="eyebrow">المخازن</p><h1>حركات المخزون</h1><p className="muted">متابعة كل كميات الإضافة والصرف والتسويات المسجلة على الأصناف والمخازن.</p></div>
         <div className="stock-movements-heading-actions">
-          <button type="button" className="btn-secondary" onClick={() => window.print()}><Printer size={17} /> طباعة النتائج</button>
+          <button type="button" className="btn-secondary" onClick={printResults}><Printer size={17} /> طباعة النتائج</button>
           <button type="button" className="btn-primary" onClick={openCreate}><Plus size={18} /> إضافة حركة</button>
         </div>
       </div>

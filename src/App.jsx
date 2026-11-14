@@ -404,6 +404,7 @@ export default function App({ currentUser, onLogout }) {
 
       warehouses: (
         <ProductsPage
+          isAdmin={isAdmin}
           products={products}
           setProducts={setProducts}
           warehouses={warehouses}

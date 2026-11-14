@@ -7462,3 +7462,110 @@ html body .MuiTable-root .MuiTableCell-root .MuiFormControl-root {
 .infinite-load-status { display: grid; min-height: 44px; place-items: center; padding: 10px 14px; color: #758398; text-align: center; font-size: 12px; }
 @media (max-width: 1100px) { .returns-waste-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } .returns-waste-search { grid-column: span 2; } }
 @media (max-width: 700px) { .returns-waste-stats { grid-template-columns: minmax(0, 1fr); } .returns-waste-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .returns-waste-search { grid-column: 1 / -1; } .returns-waste-tabs { width: 100%; } .returns-waste-tabs .MuiButton-root { flex: 1; min-width: 0; } .returns-waste-form { grid-template-columns: minmax(0, 1fr); } .returns-waste-cost-preview, .returns-waste-form-notes, .returns-waste-search-invoices, .returns-waste-invoice-item-field, .returns-waste-return-price, .returns-waste-retail-hint, .returns-waste-balance-preview { grid-column: auto; } .returns-waste-return-price, .returns-waste-balance-preview { grid-template-columns: 1fr auto; } }
+
+.warehouse-valuation-summary { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; margin: .75rem 0; padding: 1rem; border: 1px solid #cbdcf5; background: #f4f8ff; color: #123a6d; }
+.warehouse-valuation-summary span { color: #9a5a07; }
+.warehouse-supplier-button { white-space: nowrap; padding: .4rem .6rem; }
+.warehouses-table select { min-width: 10rem; max-width: 16rem; }
+
+/* BABA dark theme */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --app-bg: #0b1424;
+  --surface: #152238;
+  --surface-muted: #1b2c43;
+  --surface-soft: #1b2c43;
+  --text: #e7effb;
+  --text-primary: #e7effb;
+  --text-secondary: #b9c9dd;
+  --text-muted: #a6bad2;
+  --border: #34465e;
+  --border-color: #34465e;
+  --line: #34465e;
+  --primary: #71a9ff;
+  --primary-hover: #9ac1ff;
+  --primary-soft: #203b62;
+  --navy: #102136;
+  --success: #5bd5a2;
+  --success-soft: #173c34;
+  --warning: #e9ba68;
+  --warning-soft: #42331e;
+  --danger: #fa828b;
+  --danger-soft: #4a2631;
+  --shadow: 0 7px 24px rgba(0, 0, 0, .22);
+  --shadow-hover: 0 12px 30px rgba(0, 0, 0, .3);
+}
+html[data-theme="dark"] body { background: var(--app-bg); color: var(--text); }
+html[data-theme="dark"] .owner-navbar { background: rgba(15, 27, 45, .97); border-color: var(--border); box-shadow: var(--shadow); }
+html[data-theme="dark"] .owner-nav-list .nav-item:not(.active) { background: #1c2e47; color: var(--text); border-color: var(--border); }
+html[data-theme="dark"] .owner-nav-list .nav-item:not(.active):hover { background: var(--primary-soft); color: #bdd7ff; }
+html[data-theme="dark"] .owner-nav-list .nav-item.active { background: #2f67bd; color: #fff; }
+html[data-theme="dark"] :is(.panel, .stat-card, .dashboard-stat, .reports-stat, .customer-profile-stat, .warehouse-card, .warehouses-card, .invoice-create-page .panel, .retail-day-card) {
+  background: var(--surface) !important;
+  color: var(--text);
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+}
+html[data-theme="dark"] :is(.warehouse-card.selected, .warehouses-card.selected) { background: var(--primary-soft) !important; }
+html[data-theme="dark"] :is(.customer-profile-return-stat, .invoice-item-returned > .MuiTableCell-root, .return-invoice-row > .MuiTableCell-root) { background: #422633 !important; color: #ffc1c4 !important; }
+html[data-theme="dark"] :is(.page-heading, .panel, .stat-card, .warehouse-card, .dashboard-stat) :is(h1, h2, h3, strong) { color: var(--text); }
+html[data-theme="dark"] :is(.muted, .eyebrow, .stat-top, .warehouse-card-info small) { color: var(--text-muted); }
+html[data-theme="dark"] :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+  background: #111e31;
+  color: var(--text);
+  border-color: var(--border);
+}
+html[data-theme="dark"] :is(input, textarea)::placeholder { color: #91a9c4; }
+html[data-theme="dark"] :is(input, select, textarea):disabled { background: #1b2a40; color: #91a9c4; }
+html[data-theme="dark"] :is(.btn-secondary, .stock-movement-row-actions button, .stock-movement-footer button, .warehouse-supplier-button) {
+  background: #1d3049;
+  color: #c5dcff;
+  border-color: var(--border);
+}
+html[data-theme="dark"] :is(.btn-primary, .invoice-create-page .btn-primary) { background: #306ac4; color: #fff; border-color: #306ac4; }
+html[data-theme="dark"] :is(.btn-primary, .invoice-create-page .btn-primary):hover { background: #407bd6; }
+html[data-theme="dark"] :is(table th, .MuiTableCell-head, .stock-movement-table th) { background: #1d3049 !important; color: #e7effb !important; border-color: var(--border); }
+html[data-theme="dark"] :is(table td, .MuiTableCell-body, .stock-movement-table td) { color: var(--text) !important; border-color: var(--border); }
+html[data-theme="dark"] :is(table tbody tr, .stock-movement-table tbody tr):hover { background: #20344e; }
+html[data-theme="dark"] :is(.table-scroll, .table-scroll-x, .stock-movement-table-wrap, .local-search, .stock-movement-search) { border-color: var(--border); }
+html[data-theme="dark"] :is(.invoice-create-info label, .invoice-create-notes, .stock-movement-form-grid label, .stock-movement-date) { color: var(--text); }
+html[data-theme="dark"] :is(.invoice-create-info input, .invoice-create-notes textarea, .stock-movement-form-grid input, .stock-movement-form-grid select, .stock-movement-form-grid textarea, .stock-movement-filters input, .stock-movement-filters select) {
+  background: #111e31; color: var(--text); border-color: var(--border);
+}
+html[data-theme="dark"] :is(.stock-movement-table-wrap, .stock-movement-list-panel, .stock-movement-search) { background: var(--surface); }
+html[data-theme="dark"] :is(.stock-movement-table tbody tr:hover, .stock-movement-info, .note-table-row > td, .note-table-row > .MuiTableCell-root) { background: #20344e; color: var(--text); }
+html[data-theme="dark"] .warehouse-valuation-summary { background: #20344e !important; color: var(--text); border-color: var(--border); }
+html[data-theme="dark"] .warehouse-valuation-summary span { color: #f4c679; }
+html[data-theme="dark"] :is(.MuiDialog-paper, .MuiPaper-root) { color: var(--text); }
+html[data-theme="dark"] .app-form-dialog-body { background: var(--surface); }
+
+.theme-toggle {
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  z-index: 1200;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 13px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(15, 25, 45, .18);
+  font-size: 12px;
+  font-weight: 700;
+}
+.theme-toggle:hover { background: var(--primary-soft); color: var(--primary); }
+.theme-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+@media (max-width: 600px) {
+  .theme-toggle { width: 44px; height: 44px; padding: 0; }
+  .theme-toggle span { display: none; }
+}
+@media print {
+  .theme-toggle { display: none !important; }
+  html[data-theme="dark"] body,
+  html[data-theme="dark"] :is(.panel, .stat-card, .dashboard-stat, .warehouse-card) { background: #fff !important; color: #111 !important; }
+}

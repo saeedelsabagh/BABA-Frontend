@@ -39,7 +39,8 @@ const arabicApiError = (message, status) => {
 
 let csrfToken = null;
 let csrfPending = null;
-async function ensureCsrf() {
+async function ensureCsrf(force = false) {
+ if (force) csrfToken = null;
  if (csrfToken) return csrfToken;
  if (!csrfPending) csrfPending = fetch(API_BASE_URL + "/api/auth/csrf", { credentials: "include", cache: "no-store" })
   .then(async response => {
@@ -53,12 +54,21 @@ async function ensureCsrf() {
 async function request(path, options = {}) {
  const method = (options.method || "GET").toUpperCase();
  const unsafe = !["GET", "HEAD", "OPTIONS"].includes(method);
+ const authRequest = ["/api/auth/login", "/api/auth/register"].includes(path);
  const headers = new Headers(options.headers);
  headers.set("X-BABA-Session", "cookie");
- if (unsafe) headers.set("X-CSRF-TOKEN", await ensureCsrf());
+ if (unsafe) headers.set("X-CSRF-TOKEN", await ensureCsrf(authRequest));
  let response;
  try {
-  response = await fetch(API_BASE_URL + path, { cache: "no-store", ...options, method, credentials: "include", headers });
+  const send = () => fetch(API_BASE_URL + path, { cache: "no-store", ...options, method, credentials: "include", headers });
+  response = await send();
+  if (unsafe && response.status === 403) {
+   const denied = await response.clone().json().catch(() => ({}));
+   if (denied.code === "CSRF_INVALID") {
+    headers.set("X-CSRF-TOKEN", await ensureCsrf(true));
+    response = await send();
+   }
+  }
  } catch {
   throw new Error("تعذر الاتصال بالخادم. تأكد من تشغيل الباك إند ثم حاول مرة أخرى.");
  }
@@ -113,6 +123,8 @@ export const api = {
     stocks: (id) => request(`/api/warehouses/${id}/items`),
     addStock: (id, data) => request(`/api/warehouses/${id}/items`, json("POST", data)),
     updateStock: (id, data) => request(`/api/warehouse-stocks/${id}`, json("PUT", data)),
+    valuationSuppliers: (id) => request(`/api/warehouse-stocks/${id}/valuation-suppliers`),
+    setValuationSupplier: (id, data) => request(`/api/warehouse-stocks/${id}/valuation-supplier`, json("PUT", data)),
     removeStock: (id) => request(`/api/warehouse-stocks/${id}`, { method: "DELETE" }),
   },
   productPrices: {

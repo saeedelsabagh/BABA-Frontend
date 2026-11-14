@@ -22,6 +22,7 @@ const createId = () =>
   `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
 export default function Warehouses({
+  isAdmin = false,
   products = [],
   setProducts,
   warehouses = [],
@@ -36,6 +37,8 @@ export default function Warehouses({
   const [showProductForm, setShowProductForm] = useState(false);
   const [warehouseName, setWarehouseName] = useState("");
   const [editingPriceId, setEditingPriceId] = useState(null);
+  const [editingSupplierId, setEditingSupplierId] = useState(null);
+  const [supplierOptions, setSupplierOptions] = useState([]);
 
   const [priceForm, setPriceForm] = useState({
     wholesalePrice: "",
@@ -104,6 +107,38 @@ export default function Warehouses({
       return quantity > 0 && matchesSearch;
     });
   }, [products, selectedWarehouse, warehouseSearch]);
+
+  const stockValuation = (warehouse) => {
+    const rows = (warehouse?.stockItems || []).filter((row) => Number(row.quantity) > 0);
+    return {
+      total: rows.reduce((sum, row) => sum + Number(row.stockValue || 0), 0),
+      missing: rows.filter((row) => row.stockValue == null).length,
+    };
+  };
+
+  const startSupplierEdit = async (stock) => {
+    try {
+      const options = await api.warehouses.valuationSuppliers(stock.id);
+      setSupplierOptions(options);
+      setEditingSupplierId(stock.id);
+    } catch (error) {
+      alert(error.message || "تعذر جلب أسعار التجار");
+    }
+  };
+
+  const saveSupplier = async (stock, supplierId) => {
+    try {
+      await api.warehouses.setValuationSupplier(stock.id, {
+        supplierId: supplierId ? Number(supplierId) : null,
+        version: stock.version,
+      });
+      setEditingSupplierId(null);
+      await onRefresh?.();
+    } catch (error) {
+      alert(error.message || "تعذر حفظ تاجر الصنف");
+      await onRefresh?.();
+    }
+  };
 
   const addWarehouse = async (event) => {
     event.preventDefault();
@@ -360,6 +395,8 @@ export default function Warehouses({
                         ).length
                       }{" "}
                       صنف
+                      {isAdmin && <> · قيمة الجرد {money(stockValuation(warehouse).total)}
+                        {stockValuation(warehouse).missing > 0 && ` · ${stockValuation(warehouse).missing} غير مُقيّم`}</>}
                     </small>
                   </span>
 
@@ -581,6 +618,13 @@ export default function Warehouses({
               </form></FormDialog>
             )}
 
+            {isAdmin && <div className="panel warehouse-valuation-summary" role="status">
+              <strong>قيمة البضاعة في {selectedWarehouse.name}: {money(stockValuation(selectedWarehouse).total)}</strong>
+              {stockValuation(selectedWarehouse).missing > 0 && (
+                <span>القيمة جزئية: {stockValuation(selectedWarehouse).missing} صنف بدون سعر تاجر محدد.</span>
+              )}
+            </div>}
+
             <div className="table-scroll warehouses-table-scroll">
               <table className="warehouses-table">
                 <thead>
@@ -589,6 +633,9 @@ export default function Warehouses({
                     <th>الصنف</th>
                     <th>الوحدة</th>
                     <th>الكمية</th>
+                    {isAdmin && <th>تاجر الشراء</th>}
+                    {isAdmin && <th>سعر الشراء</th>}
+                    {isAdmin && <th>قيمة البضاعة</th>}
                     <th>سعر الجملة</th>
                     <th>سعر القطاعي</th>
                     <th>إجراءات</th>
@@ -627,6 +674,43 @@ export default function Warehouses({
                           aria-label={`كمية ${product.name}`}
                         />
                       </td>
+
+                      {isAdmin && <td>
+                        {(() => {
+                          const stock = selectedWarehouse.stockItems?.find((row) => row.productId === product.id);
+                          if (!stock) return "—";
+                          return editingSupplierId === stock.id ? (
+                            supplierOptions.length === 0 ? <span className="muted">سجل سعر التاجر للصنف أولًا</span> : <select
+                              autoFocus
+                              aria-label={`تاجر شراء ${product.name}`}
+                              value={stock.valuationSupplierId || ""}
+                              onChange={(event) => saveSupplier(stock, event.target.value)}
+                              onBlur={() => setEditingSupplierId(null)}
+                            >
+                              <option value="">اختر التاجر</option>
+                              {supplierOptions.map((option) => (
+                                <option key={option.supplierId} value={option.supplierId}>
+                                  {option.supplierName} · {money(option.price)}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <button type="button" className="btn-secondary warehouse-supplier-button"
+                              onClick={() => startSupplierEdit(stock)}
+                              title="تحديد تاجر الشراء لهذا الصنف">
+                              {stock.valuationSupplierName || "حدد التاجر"}
+                            </button>
+                          );
+                        })()}
+                      </td>}
+                      {isAdmin && <td>{(() => {
+                        const stock = selectedWarehouse.stockItems?.find((row) => row.productId === product.id);
+                        return stock?.purchaseUnitCost == null ? "—" : money(stock.purchaseUnitCost);
+                      })()}</td>}
+                      {isAdmin && <td>{(() => {
+                        const stock = selectedWarehouse.stockItems?.find((row) => row.productId === product.id);
+                        return stock?.stockValue == null ? "غير مُقيّم" : money(stock.stockValue);
+                      })()}</td>}
 
                       <td>
                         {money(
@@ -747,7 +831,7 @@ export default function Warehouses({
 
                   {localProducts.length === 0 && (
                     <tr>
-                      <td colSpan="7">
+                      <td colSpan={isAdmin ? 10 : 7}>
                         <div className="empty">
                           <Package size={23} />
                           مفيش أصناف مطابقة للبحث في المخزن ده.
