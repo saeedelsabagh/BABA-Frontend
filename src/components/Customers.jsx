@@ -20,6 +20,7 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
+  const [hiddenCustomers, setHiddenCustomers] = useState(null);
 
   const [form, setForm] = useState({
     name: "",
@@ -114,15 +115,29 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
   };
 
   const remove = async (id) => {
-    if (!window.confirm("حذف العميل نهائيًا؟ سيتم حذف فواتيره ومعاملاته وإيصالاته وأسعاره المخصصة من كل الصفحات، مع إعادة كميات الفواتير للمخزون.")) return;
+    if (!window.confirm("إخفاء العميل من القائمة؟ ستبقى فواتيره ومعاملاته وسجلاته محفوظة، ويمكن استرجاعه لاحقًا.")) return;
     try {
       await api.customers.remove(id);
       setCustomers((prev) => prev.filter((customer) => customer.id !== id));
       await onRefresh?.();
       await reload();
+      if (hiddenCustomers !== null) setHiddenCustomers(await api.customers.hidden());
     } catch (error) {
       alert(error.message || "تعذر حذف العميل. حاول مرة أخرى.");
     }
+  };
+  const toggleHidden = async () => {
+    if (hiddenCustomers !== null) return setHiddenCustomers(null);
+    try { setHiddenCustomers(await api.customers.hidden()); }
+    catch (error) { alert(error.message || "تعذر تحميل العملاء المخفيين."); }
+  };
+  const restoreCustomer = async (id) => {
+    try {
+      await api.customers.restore(id);
+      setHiddenCustomers(await api.customers.hidden());
+      await reload();
+      await onRefresh?.();
+    } catch (error) { alert(error.message || "تعذر استرجاع العميل."); }
   };
   const totalBalance = filtered.reduce(
     (sum, customer) => sum + Number(customer.balance || 0),
@@ -147,6 +162,19 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
           {showForm ? (editingCustomer ? "إلغاء التعديل" : "إلغاء الإضافة") : "إضافة عميل جديد"}
         </Button>
       </div>
+
+      {currentUser?.role === "ADMIN" && <section className="panel">
+        <Button type="button" className="btn-secondary" onClick={toggleHidden}>
+          {hiddenCustomers === null ? "عرض العملاء المخفيين" : "إخفاء قائمة العملاء المخفيين"}
+        </Button>
+        {hiddenCustomers !== null && <div className="page-stack">
+          {hiddenCustomers.length === 0 ? <p className="muted">لا يوجد عملاء مخفيون.</p>
+            : hiddenCustomers.map((customer) => <div key={customer.id} className="row-actions">
+              <span>{customer.name}</span>
+              <Button type="button" className="btn-secondary" onClick={() => restoreCustomer(customer.id)}>استرجاع</Button>
+            </div>)}
+        </div>}
+      </section>}
 
       {showForm && (
         <FormDialog title={editingCustomer ? "تعديل بيانات العميل" : "إضافة عميل جديد"} onClose={cancelForm}><form className="panel form-grid customers-form" onSubmit={add}>
@@ -341,15 +369,15 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
                         </Button>
                       )}
 
-                      <Button
+                      {currentUser?.role === "ADMIN" && <Button
                         type="button"
                         className="small-icon danger-icon"
-                        title="حذف العميل"
-                        aria-label="حذف العميل"
+                        title="إخفاء العميل"
+                        aria-label="إخفاء العميل"
                         onClick={(event) => { event.stopPropagation(); remove(customer.id); }}
                       >
                         <Trash2 size={19} />
-                      </Button>
+                      </Button>}
                     </div>
                   </TableCell>
                 </TableRow>

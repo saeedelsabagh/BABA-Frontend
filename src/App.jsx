@@ -1,5 +1,6 @@
 import UserManagement from "./components/UserManagement.jsx";
 import RegistrationCodes from "./components/RegistrationCodes.jsx";
+import BackupManagement from "./components/BackupManagement.jsx";
 import { Button } from "@mui/material";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -58,7 +59,8 @@ const nav = [
 ];
 
 const customerPageKeys = ["customer-detail", "customer-prices", "customer-invoices", "customer-transactions"];
-const validPageKeys = new Set([...nav.map(([, key]) => key), ...customerPageKeys]);
+const backupManagementEnabled = import.meta.env.VITE_BACKUP_MANAGEMENT_ENABLED === "true";
+const validPageKeys = new Set([...nav.map(([, key]) => key), ...customerPageKeys, "backup-management"]);
 const readSavedPage = () => {
   try {
     const saved = localStorage.getItem("baba.activePage");
@@ -74,10 +76,12 @@ export default function App({ currentUser, onLogout }) {
   const isAdmin = currentUser?.role === "ADMIN";
   const [page, updatePage] = useState(() => {
     const saved = readSavedPage();
-    return !isAdmin && ["dashboard", "registration-codes", "user-management"].includes(saved) ? "customers" : saved;
+    if (saved === "backup-management" && !backupManagementEnabled) return isAdmin ? "dashboard" : "customers";
+    return !isAdmin && ["dashboard", "registration-codes", "user-management", "backup-management"].includes(saved) ? "customers" : saved;
   });
   const setPage = (nextPage) => {
-    updatePage(!isAdmin && ["dashboard", "registration-codes", "user-management"].includes(nextPage) ? "customers" : nextPage);
+    updatePage(!backupManagementEnabled && nextPage === "backup-management" ? "dashboard"
+      : !isAdmin && ["dashboard", "registration-codes", "user-management", "backup-management"].includes(nextPage) ? "customers" : nextPage);
   };
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [selectedCustomerId, setSelectedCustomerId] = useState(readSavedCustomerId);
@@ -381,6 +385,7 @@ export default function App({ currentUser, onLogout }) {
         <Dashboard
           onOpenCodes={() => setPage("registration-codes")}
           onOpenUsers={() => setPage("user-management")}
+          onOpenBackups={backupManagementEnabled ? () => setPage("backup-management") : null}
           invoices={[]}
           customers={customers}
           products={products}
@@ -546,7 +551,7 @@ export default function App({ currentUser, onLogout }) {
           </nav>
         </header>
 
-        <section className="page-content">{isAdmin && ["registration-codes", "user-management"].includes(page) && <Button variant="outlined" startIcon={<LayoutDashboard size={18} />} onClick={() => setPage("dashboard")} sx={{ mb: 2 }}>الرجوع للرئيسية</Button>}{loadError && <div className="panel empty-state">{loadError}</div>}{loading && !dashboardSummary && <div className="panel empty-state">جارٍ تحميل البيانات...</div>}{content}</section>
+        <section className="page-content">{isAdmin && ["registration-codes", "user-management", "backup-management"].includes(page) && <Button variant="outlined" startIcon={<LayoutDashboard size={18} />} onClick={() => setPage("dashboard")} sx={{ mb: 2 }}>الرجوع للرئيسية</Button>}{isAdmin && backupManagementEnabled && <BackupManagement active={page === "backup-management"} onOpen={() => setPage("backup-management")} accountKey={String(currentUser?.id || currentUser?.email || "admin")} />}{loadError && <div className="panel empty-state">{loadError}</div>}{loading && !dashboardSummary && <div className="panel empty-state">جارٍ تحميل البيانات...</div>}{content}</section>
       </main>
     </div>
   );

@@ -46,6 +46,7 @@ export default function Dashboard({
   summary = null,
   onOpenCodes,
   onOpenUsers,
+  onOpenBackups,
 }) {
   const dashboardInvoices = invoices.filter((invoice) =>
     (invoice.direction || "SALE") === "SALE" && (
@@ -220,6 +221,7 @@ export default function Dashboard({
       <Stack direction={{ xs: "column", sm: "row" }} spacing={2} sx={{ mb: 1 }}>
         <Button variant="contained" onClick={onOpenCodes}>أكواد التسجيل</Button>
         <Button variant="outlined" startIcon={<Users size={18} />} onClick={onOpenUsers}>عرض المستخدمين</Button>
+        {onOpenBackups && <Button variant="outlined" onClick={onOpenBackups}>النسخ الاحتياطية</Button>}
       </Stack>
       <div className="page-heading dashboard-heading">
         <div>

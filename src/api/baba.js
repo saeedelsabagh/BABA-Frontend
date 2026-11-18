@@ -105,6 +105,8 @@ export const api = {
     create: (data) => request("/api/customers", json("POST", data)),
     update: (id, data) => request(`/api/customers/${id}`, json("PUT", data)),
     remove: (id) => request(`/api/customers/${id}`, { method: "DELETE" }),
+    hidden: () => request("/api/customers/hidden"),
+    restore: (id) => request(`/api/customers/${id}/restore`, { method: "POST" }),
   },
   products: {
     invoiceOptions: (params, options = {}) => request(`/api/products/invoice-options${query(params)}`, options),
@@ -122,6 +124,7 @@ export const api = {
     remove: (id) => request(`/api/warehouses/${id}`, { method: "DELETE" }),
     stocks: (id) => request(`/api/warehouses/${id}/items`),
     addStock: (id, data) => request(`/api/warehouses/${id}/items`, json("POST", data)),
+    createProductAndStock: (id, data) => request(`/api/warehouses/${id}/products`, json("POST", data)),
     updateStock: (id, data) => request(`/api/warehouse-stocks/${id}`, json("PUT", data)),
     valuationSuppliers: (id) => request(`/api/warehouse-stocks/${id}/valuation-suppliers`),
     setValuationSupplier: (id, data) => request(`/api/warehouse-stocks/${id}/valuation-supplier`, json("PUT", data)),

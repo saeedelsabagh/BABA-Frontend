@@ -74,48 +74,7 @@ export default function Transactions({
     emptyForm(),
   );
 
-  const normalizeMethod = (value = "") =>
-    value
-      .toLowerCase()
-      .replace(/[أإآ]/g, "ا")
-      .replace(/\s+/g, "")
-      .trim();
-
-  const filtered = transactions.filter((transaction) => {
-    if (transaction.paymentMethod === "CASH") return false;
-    const searchText = [
-      transaction.customer,
-      transaction.type,
-      transaction.method,
-      transaction.note,
-      transaction.reference,
-      transaction.date,
-    ]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase();
-
-    const matchesSearch = searchText.includes(
-      search.trim().toLowerCase(),
-    );
-
-    const method = normalizeMethod(transaction.method);
-
-    const matchesMethod =
-      activeMethod === "الكل" ||
-      (activeMethod === "إنستا باي" &&
-        method.includes("فودافونكاش")) ||
-      (activeMethod === "إنستا باي" &&
-        (method.includes("انستاباي") ||
-          method.includes("instapay"))) ||
-      (activeMethod === "البريد" &&
-        method.includes("البريد"));
-
-    const matchesDate = (!fromDate || transaction.date >= fromDate)
-      && (!toDate || transaction.date <= toDate);
-
-    return matchesSearch && matchesMethod && matchesDate;
-  });
+  const filtered = pageRows;
   const pageFilters = {
     keyword: search.trim(),
     paymentMethod: activeMethod === "فودافون كاش" ? "VODAFONE_CASH"
@@ -184,8 +143,8 @@ export default function Transactions({
       "طريقة دفع أخرى": "OTHER",
     };
 
-    if (!paymentMethods[form.method] || paymentMethods[form.method] === "CASH") {
-      setSaveError("اختر طريقة دفع إلكترونية لإضافة المعاملة.");
+    if (!paymentMethods[form.method]) {
+      setSaveError("اختر طريقة الدفع لإضافة المعاملة.");
       return;
     }
     if (form.method === "طريقة دفع أخرى" && !form.otherMethod.trim()) {
@@ -445,6 +404,7 @@ export default function Transactions({
                 setForm({
                   ...form,
                   method: event.target.value,
+                  otherMethod: event.target.value === "طريقة دفع أخرى" ? form.otherMethod : "",
                 })
               }
             >
@@ -568,7 +528,7 @@ export default function Transactions({
           </div>
 
           <span className="muted transactions-count">
-            {filtered.length} معاملة
+            {totalRows} معاملة
           </span>
         </div>
 
@@ -681,7 +641,7 @@ export default function Transactions({
           <div className="transactions-summary-item">
             <span>
               <ArrowDownLeft size={17} />
-              إجمالي الاستلام
+              إجمالي الاستلام في المعاملات المحمّلة
             </span>
             <strong>{money(totalReceived)}</strong>
           </div>
@@ -689,7 +649,7 @@ export default function Transactions({
           <div className="transactions-summary-item">
             <span>
               <ArrowUpRight size={17} />
-              إجمالي الصرف
+              إجمالي الصرف في المعاملات المحمّلة
             </span>
             <strong>{money(totalPaid)}</strong>
           </div>
@@ -697,7 +657,7 @@ export default function Transactions({
           <div className="transactions-summary-item transactions-net">
             <span>
               <Wallet size={17} />
-              الصافي
+              صافي المعاملات المحمّلة
             </span>
             <strong>{money(net)}</strong>
           </div>

@@ -35,6 +35,8 @@ export default function Warehouses({
   const [searchMode, setSearchMode] = useState("local");
   const [showWarehouseForm, setShowWarehouseForm] = useState(false);
   const [showProductForm, setShowProductForm] = useState(false);
+  const [productMode, setProductMode] = useState("existing");
+  const [existingProductId, setExistingProductId] = useState("");
   const [warehouseName, setWarehouseName] = useState("");
   const [editingPriceId, setEditingPriceId] = useState(null);
   const [editingSupplierId, setEditingSupplierId] = useState(null);
@@ -164,37 +166,43 @@ export default function Warehouses({
     const purchasePrice = Number(productForm.purchasePrice);
     const wholesalePrice = Number(productForm.wholesalePrice);
     const retailPrice = Number(productForm.retailPrice);
-    if (!name || !Number.isInteger(quantity) || quantity < 0
+    if (!Number.isSafeInteger(quantity) || quantity <= 0
+        || (productMode === "new" && (!name || products.some((item) => item.name.trim().toLowerCase() === name.toLowerCase())
         || !Number.isFinite(purchasePrice) || purchasePrice < 0
         || !Number.isFinite(wholesalePrice) || wholesalePrice < 0
-        || !Number.isFinite(retailPrice) || retailPrice < 0) {
-      return alert("راجع الكمية والأسعار.");
+        || !Number.isFinite(retailPrice) || retailPrice < 0))) {
+      return alert("أدخل كمية أكبر من صفر وراجع اسم الصنف والأسعار. إذا كان الصنف موجودًا، اختر إضافته من القائمة.");
     }
     try {
-      let product = products.find((item) => item.name.trim().toLowerCase() === name.toLowerCase());
-      if (!product) {
-        product = await api.products.create({
+      if (productMode === "new") {
+        await api.warehouses.createProductAndStock(selectedWarehouse.id, {
           name,
           unit: productForm.unit.trim() || "قطعة",
           purchasePrice,
           wholesalePrice,
-        });
-        await api.productPrices.create({ productId: product.id, category: "MEDIUM_WHOLESALE", price: wholesalePrice });
-        await api.productPrices.create({ productId: product.id, category: "SMALL_WHOLESALE", price: retailPrice });
-      }
-      const stock = selectedWarehouse.stockItems?.find((row) => row.productId === product.id);
-      if (stock) {
-        await api.warehouses.updateStock(stock.id, {
-          warehouseId: selectedWarehouse.id,
-          productId: product.id,
+          retailPrice,
           quantity,
-          version: stock.version,
         });
       } else {
-        await api.warehouses.addStock(selectedWarehouse.id, { productId: product.id, quantity });
+        const product = products.find((item) => String(item.id) === existingProductId);
+        if (!product) return alert("اختر صنفًا موجودًا.");
+        const stock = selectedWarehouse.stockItems?.find((row) => row.productId === product.id);
+        if (stock) {
+          const newQuantity = Number(stock.quantity) + quantity;
+          if (!Number.isSafeInteger(newQuantity)) return alert("الكمية الناتجة كبيرة جدًا.");
+          await api.warehouses.updateStock(stock.id, {
+            warehouseId: selectedWarehouse.id,
+            productId: product.id,
+            quantity: newQuantity,
+            version: stock.version,
+          });
+        } else {
+          await api.warehouses.addStock(selectedWarehouse.id, { productId: product.id, quantity });
+        }
       }
       await onRefresh?.();
       setProductForm({ name: "", unit: "قطعة", purchasePrice: "", wholesalePrice: "", retailPrice: "", quantity: "" });
+      setExistingProductId("");
       setShowProductForm(false);
     } catch (error) {
       alert(error.message || "تعذر إضافة الصنف للمخزن");
@@ -514,6 +522,19 @@ export default function Warehouses({
                 className="panel form-grid warehouse-product-form warehouses-product-form"
                 onSubmit={addProduct}
               >
+                <label>نوع الإضافة
+                  <select value={productMode} onChange={(event) => setProductMode(event.target.value)}>
+                    <option value="existing">إضافة كمية لصنف موجود</option>
+                    <option value="new">إنشاء صنف جديد وإضافته</option>
+                  </select>
+                </label>
+                {productMode === "existing" && <label>الصنف الموجود
+                  <select required value={existingProductId} onChange={(event) => setExistingProductId(event.target.value)}>
+                    <option value="">اختر الصنف</option>
+                    {products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
+                  </select>
+                </label>}
+                {productMode === "new" && <>
                 <label>
                   اسم الصنف
 
@@ -584,13 +605,14 @@ export default function Warehouses({
                     }
                   />
                 </label>
+                </>}
 
                 <label>
-                  الكمية في هذا المخزن
+                  {productMode === "existing" ? "الكمية المراد إضافتها" : "الكمية في هذا المخزن"}
 
                   <input
                     type="number"
-                    min="0"
+                    min="1"
                     required
                     value={productForm.quantity}
                     onChange={(event) =>
