@@ -8,17 +8,24 @@ import { api } from "../api/baba.js";
 
 const money = (value) => `${Number(value || 0).toLocaleString("en-US")} ج.م`;
 const newRow = () => ({ key: `${Date.now()}-${Math.random()}`, keyword: "", options: [], stock: null, quantity: 1, notes: "" });
+const invoiceRows = (invoice) => invoice?.items?.length ? invoice.items.map((item) => ({
+  ...newRow(), itemId: item.id, quantity: Number(item.quantity), discount: Number(item.discount || 0), notes: item.notes || "",
+  stock: { id: `${item.warehouseId}:${item.productId}`, productId: item.productId,
+    warehouseId: item.warehouseId, productName: item.productName || item.name,
+    warehouseName: item.warehouseName || "", unitPrice: Number(item.unitPrice || item.price || 0),
+    quantity: Number.MAX_SAFE_INTEGER },
+})) : [newRow()];
 
-export default function InvoiceCreate({ customers = [], products = [], prices = [], warehouses = [], onCancel, onSave, initialCustomerId, returnToCustomer = false }) {
-  const [direction, setDirection] = useState("SALE");
-  const [customerId, setCustomerId] = useState(initialCustomerId ? String(initialCustomerId) : "");
-  const [purchaseCustomerName, setPurchaseCustomerName] = useState("");
-  const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
-  const [rows, setRows] = useState([newRow()]);
+export default function InvoiceCreate({ customers = [], onCancel, onSave, initialCustomerId, initialInvoice, returnToCustomer = false }) {
+  const [direction, setDirection] = useState(initialInvoice?.direction || "SALE");
+  const [customerId, setCustomerId] = useState(String(initialInvoice?.customerId || initialCustomerId || ""));
+  const [purchaseCustomerName, setPurchaseCustomerName] = useState(initialInvoice?.direction === "PURCHASE" ? initialInvoice.customerName || "" : "");
+  const [purchaseCustomerId, setPurchaseCustomerId] = useState(initialInvoice?.direction === "PURCHASE" ? String(initialInvoice.customerId || "") : "");
+  const [rows, setRows] = useState(() => invoiceRows(initialInvoice));
   const [productKeyword, setProductKeyword] = useState("");
   const [productOptions, setProductOptions] = useState([]);
-  const [invoiceDiscount, setInvoiceDiscount] = useState("0");
-  const [notes, setNotes] = useState("");
+  const [invoiceDiscount, setInvoiceDiscount] = useState(String(initialInvoice?.discount ?? 0));
+  const [notes, setNotes] = useState(initialInvoice?.notes || "");
   const [saving, setSaving] = useState(false);
   const [searchError, setSearchError] = useState("");
   const searchSequence = useRef(0);
@@ -32,7 +39,7 @@ export default function InvoiceCreate({ customers = [], products = [], prices = 
     [customers],
   );
   const selectedCustomer = customers.find((customer) => String(customer.id) === String(customerId));
-  const invoiceType = selectedCustomer?.category || "MEDIUM_WHOLESALE";
+  const invoiceType = initialInvoice?.type || selectedCustomer?.category || "MEDIUM_WHOLESALE";
   const remoteProducts = useInvoiceProductSearch({ keyword: productKeyword, invoiceType, direction, customerId: direction === "PURCHASE" ? purchaseCustomerId : customerId });
   useEffect(() => {
     setProductOptions(remoteProducts.items.map(option => ({ ...option, quantity: direction === "PURCHASE" ? 2147483647 : option.quantity })));
@@ -40,10 +47,27 @@ export default function InvoiceCreate({ customers = [], products = [], prices = 
   }, [remoteProducts.items, remoteProducts.error, direction]);
 
   useEffect(() => {
+    if (initialInvoice) return;
     if (eligibleCustomers.some((customer) => String(customer.id) === String(customerId))) return;
     const preferredCustomer = eligibleCustomers.find((customer) => String(customer.id) === String(initialCustomerId));
     setCustomerId(String(preferredCustomer?.id || eligibleCustomers[0]?.id || ""));
-  }, [eligibleCustomers, customerId, initialCustomerId]);
+  }, [eligibleCustomers, customerId, initialCustomerId, initialInvoice]);
+
+  useEffect(() => {
+    if (!initialInvoice) return;
+    let active = true;
+    const ids = [...new Set(initialInvoice.items.map((item) => item.warehouseId).filter(Boolean))];
+    Promise.all(ids.map((id) => api.warehouses.stocks(id))).then((groups) => {
+      if (!active) return;
+      const stocks = groups.flat();
+      setRows((current) => current.map((row) => {
+        const stock = stocks.find((item) => item.warehouseId === row.stock?.warehouseId && item.productId === row.stock?.productId);
+        return stock ? { ...row, stock: { ...row.stock, warehouseName: stock.warehouseName,
+          quantity: direction === "SALE" ? Number(stock.quantity) + Number(row.quantity) : Number.MAX_SAFE_INTEGER } } : row;
+      }));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [initialInvoice, direction]);
 
   const updateRow = (key, values) => {
     setRows((previous) => previous.map((row) => row.key === key ? { ...row, ...values } : row));
@@ -53,7 +77,7 @@ export default function InvoiceCreate({ customers = [], products = [], prices = 
 
   const addProduct = (stock) => {
     setRows((current) => {
-      const existing = current.find((row) => row.stock?.id === stock.id);
+      const existing = current.find((row) => row.stock?.warehouseId === stock.warehouseId && row.stock?.productId === stock.productId);
       if (existing) {
         if (direction === "SALE" && Number(existing.quantity) >= Number(stock.quantity)) { alert("الكمية المطلوبة أكبر من المتاح في المخزن."); return current; }
         return current.map((row) => row.key === existing.key ? { ...row, quantity: Number(row.quantity) + 1 } : row);
@@ -65,7 +89,7 @@ export default function InvoiceCreate({ customers = [], products = [], prices = 
 
   const subtotal = rows.reduce((sum, row) => {
     if (!row.stock) return sum;
-    return sum + Number(row.stock.unitPrice || 0) * Number(row.quantity || 0);
+    return sum + Number(row.stock.unitPrice || 0) * Number(row.quantity || 0) - Number(row.discount || 0);
   }, 0);
   const discount = Math.min(subtotal, Math.max(0, Number(invoiceDiscount) || 0));
   const total = Math.max(0, subtotal - discount);
@@ -88,17 +112,19 @@ export default function InvoiceCreate({ customers = [], products = [], prices = 
     setSaving(true);
     try {
       await onSave({
-        invoiceNumber: `${direction === "SALE" ? "INV" : "PUR"}-${Date.now()}`,
+        invoiceNumber: initialInvoice?.invoiceNumber || `${direction === "SALE" ? "INV" : "PUR"}-${Date.now()}`,
+        ...(initialInvoice?.createdAt ? { createdAt: initialInvoice.createdAt } : {}),
         customerId: direction === "SALE" ? Number(customerId) : Number(purchaseCustomerId),
         type: direction === "SALE" ? invoiceType : "BIG_WHOLESALE",
         direction,
         discount,
-        notes: notes.trim() || null,
+        notes: initialInvoice ? notes.trim() : notes.trim() || null,
         items: rows.map((row) => ({
+          ...(row.itemId ? { id: row.itemId } : {}),
           productId: row.stock.productId,
           warehouseId: row.stock.warehouseId,
           quantity: Number(row.quantity),
-          discount: 0,
+          discount: Number(row.discount || 0),
           notes: row.notes.trim() || null,
         })),
       });
@@ -117,7 +143,7 @@ export default function InvoiceCreate({ customers = [], products = [], prices = 
       <div className="page-heading invoice-create-heading">
         <div>
           <p className="eyebrow">المبيعات</p>
-          <h1>إنشاء فاتورة جملة جديدة</h1>
+          <h1>{initialInvoice ? `تعديل الفاتورة ${initialInvoice.invoiceNumber}` : "إنشاء فاتورة جملة جديدة"}</h1>
           <p className="muted">اختار العميل، وسيُحدَّد نوع الفاتورة تلقائيًا من بياناته.</p>
         </div>
       </div>
@@ -126,7 +152,7 @@ export default function InvoiceCreate({ customers = [], products = [], prices = 
         <section className="panel form-grid invoice-create-info invoice-editor-info">
           <label>
             اتجاه الفاتورة
-            <MuiSelect value={direction} onChange={(event) => {
+            <MuiSelect value={direction} disabled={Boolean(initialInvoice)} onChange={(event) => {
               const nextDirection = event.target.value;
               searchSequence.current += 1;
               setDirection(nextDirection);
@@ -142,8 +168,9 @@ export default function InvoiceCreate({ customers = [], products = [], prices = 
           {direction === "SALE" && <>
           <label>
             العميل
-            <MuiSelect required value={customerId} onChange={(event) => { searchSequence.current += 1; setCustomerId(event.target.value); setProductOptions([]); setProductKeyword(""); setRows((current) => current.map((row) => ({ ...row, stock: null, options: [] }))); }}>
+            <MuiSelect required value={customerId} disabled={Boolean(initialInvoice)} onChange={(event) => { searchSequence.current += 1; setCustomerId(event.target.value); setProductOptions([]); setProductKeyword(""); setRows((current) => current.map((row) => ({ ...row, stock: null, options: [] }))); }}>
               <option value="" disabled>اختر العميل</option>
+              {initialInvoice && !eligibleCustomers.some((customer) => String(customer.id) === String(initialInvoice.customerId)) && <option value={initialInvoice.customerId}>{initialInvoice.customerName}</option>}
               {eligibleCustomers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
             </MuiSelect>
           </label>
@@ -158,6 +185,7 @@ export default function InvoiceCreate({ customers = [], products = [], prices = 
             العميل الذي تشتري منه
             <MuiInput
               value={purchaseCustomerName}
+              disabled={Boolean(initialInvoice)}
               list="purchase-fixed-price-customers"
               placeholder="اكتب اسم العميل واختره"
               onChange={(event) => {
@@ -224,7 +252,7 @@ export default function InvoiceCreate({ customers = [], products = [], prices = 
           </section>
         </div>
         <div className="form-actions invoice-create-actions invoice-editor-actions">
-          <Button type="submit" className="btn-primary" disabled={saving}><Save size={20} />{saving ? "جاري الحفظ..." : "حفظ الفاتورة والملاحظات"}</Button>
+          <Button type="submit" className="btn-primary" disabled={saving}><Save size={20} />{saving ? "جاري الحفظ..." : initialInvoice ? "حفظ التعديلات" : "حفظ الفاتورة والملاحظات"}</Button>
           <Button type="button" className="btn-secondary" onClick={onCancel}>إلغاء</Button>
         </div>
       </form>

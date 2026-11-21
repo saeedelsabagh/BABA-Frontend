@@ -1,8 +1,7 @@
 import { Fragment, useCallback, useRef, useState } from "react";
 import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
-import { Check, ChevronDown, ChevronUp, Search, X, Pencil, Trash2, Save, Printer } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, Search, X, Pencil, Trash2, Printer } from "lucide-react";
 import { MuiInput } from "./MuiControls.jsx";
-import NoteField from "./NoteField.jsx";
 import FormDialog from "./FormDialog.jsx";
 import { api } from "../api/baba.js";
 import { printInvoice } from "../printInvoice.js";
@@ -21,9 +20,6 @@ export default function DraftInvoices({ paymentSummary = {}, onConfirm, onCancel
   const [search, setSearch] = useState("");
   const [expandedId, setExpandedId] = useState(null);
   const [busyId, setBusyId] = useState(null);
-  const [editingItemId, setEditingItemId] = useState(null);
-  const [itemQuantity, setItemQuantity] = useState("");
-  const [itemNotes, setItemNotes] = useState("");
   const fetchPage = useCallback(async (page, size) => {
     const response = await api.invoices.page({ page, size, keyword: search.trim(), status: "DRAFT", excludeRetailSales: true });
     return { ...response, content: (response.content || []).map((invoice) => toInvoiceView(invoice, paymentSummaryRef.current)) };
@@ -54,21 +50,6 @@ export default function DraftInvoices({ paymentSummary = {}, onConfirm, onCancel
     try { await api.invoices.remove(invoice.id); await onRefresh?.(); await reload(); }
     catch (error) { alert(error.message || "تعذر حذف الفاتورة"); }
     finally { setBusyId(null); }
-  };
-
-  const saveItem = async (invoice, item) => {
-    try {
-      await api.invoices.updateItem(invoice.id, item.id, {
-        productId: item.productId,
-        warehouseId: item.warehouseId,
-        quantity: Number(itemQuantity),
-        discount: Number(item.discount || 0),
-        notes: itemNotes.trim() || null,
-      });
-      setEditingItemId(null);
-      await onRefresh?.();
-      await reload();
-    } catch (error) { alert(error.message || "تعذر تعديل الصنف"); }
   };
 
   const deleteItem = async (invoice, item) => {
@@ -133,19 +114,18 @@ export default function DraftInvoices({ paymentSummary = {}, onConfirm, onCancel
                             </TableRow></TableHead>
                             <TableBody>
                               {(invoice.items || []).map((item, itemIndex) => {
-                                const editing = editingItemId === item.id;
-                                const quantity = editing ? Number(itemQuantity || 0) : Number(item.qty || 0);
+                                const quantity = Number(item.qty || 0);
                                 return <Fragment key={item.id || itemIndex}><TableRow>
                                   <TableCell>{itemIndex + 1}</TableCell>
                                   <TableCell>{item.name}</TableCell>
-                                  <TableCell>{editing ? <MuiInput type="number" min="1" value={itemQuantity} onChange={(event) => setItemQuantity(event.target.value)} /> : item.qty}</TableCell>
+                                  <TableCell>{item.qty}</TableCell>
                                   <TableCell>{money(item.price)}</TableCell>
                                   <TableCell>{money(quantity * Number(item.price || 0))}</TableCell>
                                   <TableCell><div className="row-actions">
-                                    {editing ? <><Button type="button" className="btn-primary invoice-item-save-button" title="حفظ الصنف والملاحظة" onClick={() => saveItem(invoice, item)}><Save size={16} /> حفظ</Button><Button type="button" className="small-icon" title="إلغاء" onClick={() => setEditingItemId(null)}><X size={16} /></Button></> : <Button type="button" className="small-icon" title="تعديل الصنف" onClick={() => { setEditingItemId(item.id); setItemQuantity(String(item.qty)); setItemNotes(item.notes || ""); }}><Pencil size={16} /></Button>}
+                                    <Button type="button" className="small-icon" title="تعديل الصنف" onClick={() => onEditInvoice?.(invoice)}><Pencil size={16} /></Button>
                                     <Button type="button" className="small-icon danger-icon" title="حذف الصنف" onClick={() => deleteItem(invoice, item)}><Trash2 size={16} /></Button>
                                   </div></TableCell>
-                                </TableRow>{(editing || item.notes) && <TableRow className="note-table-row"><TableCell colSpan={6}>{editing ? <NoteField compact label={`ملاحظة الصنف: ${item.name}`} value={itemNotes} onChange={(event) => setItemNotes(event.target.value)} /> : <><strong>ملاحظة الصنف:</strong> {item.notes}</>}</TableCell></TableRow>}</Fragment>;
+                                </TableRow>{item.notes && <TableRow className="note-table-row"><TableCell colSpan={6}><strong>ملاحظة الصنف:</strong> {item.notes}</TableCell></TableRow>}</Fragment>;
                               })}
                               {invoice.notes && <TableRow className="note-table-row invoice-header-note-row"><TableCell colSpan={6}><strong>ملاحظات الفاتورة:</strong> {invoice.notes}</TableCell></TableRow>}
                               {!(invoice.items || []).length && <TableRow><TableCell colSpan={6} className="empty-state">لا توجد أصناف بالفاتورة.</TableCell></TableRow>}

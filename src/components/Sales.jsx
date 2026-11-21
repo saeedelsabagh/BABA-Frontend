@@ -3,7 +3,8 @@ import { MuiInput, MuiSelect } from "./MuiControls.jsx";
 import NoteField from "./NoteField.jsx";
 import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
 
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { api } from "../api/baba.js";
 import {
   Search,
   ArrowRight,
@@ -34,6 +35,13 @@ const paymentMethods = [
   "تحويل بنكي",
   "البريد المصري",
 ];
+const existingCart = (invoice) => invoice?.items?.map((item) => ({
+  id: `${item.warehouseId}:${item.productId}`, itemId: item.id, productId: item.productId,
+  warehouseId: item.warehouseId, warehouseName: item.warehouseName || "",
+  name: item.productName || item.name, price: Number(item.unitPrice || item.price || 0),
+  catalogPrice: Number(item.unitPrice || item.price || 0), quantity: Number(item.quantity),
+  stock: Number.MAX_SAFE_INTEGER, discount: Number(item.discount || 0), notes: item.notes || "",
+})) || [];
 
 export default function RetailSales({
   products = [],
@@ -42,20 +50,36 @@ export default function RetailSales({
   customerPrices = [],
   onCompleteSale,
   onBack,
+  initialInvoice,
 }) {
-  const [direction, setDirection] = useState("SALE");
+  const [direction, setDirection] = useState(initialInvoice?.direction || "SALE");
   const [search, setSearch] = useState("");
-  const [cart, setCart] = useState([]);
-  const [discount, setDiscount] = useState("0");
+  const [cart, setCart] = useState(() => existingCart(initialInvoice));
+  const [discount, setDiscount] = useState(String(initialInvoice?.discount ?? 0));
   const [payments, setPayments] = useState([
     { method: "نقدي", amount: "" },
   ]);
   const [saving, setSaving] = useState(false);
-const [customer, setCustomer] = useState("");
+const [customer, setCustomer] = useState(initialInvoice?.customerName || (initialInvoice ? "عميل قطاعي" : ""));
 const [phone, setPhone] = useState("");
 const [purchaseCustomerName, setPurchaseCustomerName] = useState("");
 const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
-  const [saleNotes, setSaleNotes] = useState("");
+  const [saleNotes, setSaleNotes] = useState(initialInvoice?.notes || "");
+  useEffect(() => {
+    if (!initialInvoice || direction !== "SALE") return;
+    let active = true;
+    const ids = [...new Set(initialInvoice.items.map((item) => item.warehouseId).filter(Boolean))];
+    Promise.all(ids.map((id) => api.warehouses.stocks(id))).then((groups) => {
+      if (!active) return;
+      const stocks = groups.flat();
+      setCart((current) => current.map((row) => {
+        const stock = stocks.find((item) => item.warehouseId === row.warehouseId && item.productId === row.productId);
+        return stock ? { ...row, warehouseName: stock.warehouseName,
+          stock: Number(stock.quantity) + row.quantity } : row;
+      }));
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [initialInvoice, direction]);
   const fixedPriceCustomers = useMemo(
     () => customers.filter((row) => row.category === "BIG_WHOLESALE" && row.hasFixedPrices),
     [customers],
@@ -70,7 +94,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
   const remoteProducts = useInvoiceProductSearch({ keyword: search, invoiceType: "SMALL_WHOLESALE", direction, customerId: direction === "PURCHASE" ? purchaseCustomerId : null });
   const availableProducts = useMemo(() => remoteProducts.items.map(option => ({ ...option, name: option.productName, price: Number(option.unitPrice), retailPrice: Number(option.unitPrice), purchaseUnitPrice: Number(option.unitPrice), quantity: direction === "PURCHASE" ? 2147483647 : Number(option.quantity) })), [remoteProducts.items, direction]);
   const subtotal = cart.reduce(
-    (sum, item) => sum + item.price * item.quantity,
+    (sum, item) => sum + item.price * item.quantity - Number(item.discount || 0),
     0,
   );
 
@@ -81,7 +105,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
 
   const total = Math.max(0, subtotal - discountAmount);
 
-  const paid = payments.reduce(
+  const paid = initialInvoice ? Number(initialInvoice.paid || 0) : payments.reduce(
     (sum, payment) =>
       sum + Math.max(0, Number(payment.amount) || 0),
     0,
@@ -96,13 +120,13 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
       : product.retailPrice ?? product.price ?? 0);
     const stock = Number(product.quantity || 0);
     setCart((previous) => {
-      const existing = previous.find((item) => item.id === product.id);
+      const existing = previous.find((item) => item.productId === product.productId && item.warehouseId === product.warehouseId);
       if (existing) {
         if (direction === "SALE" && existing.quantity >= stock) {
           alert("الكمية المطلوبة غير متاحة في المخزون.");
           return previous;
         }
-        return previous.map((item) => item.id === product.id
+        return previous.map((item) => item.productId === product.productId && item.warehouseId === product.warehouseId
           ? { ...item, quantity: item.quantity + 1 }
           : item);
       }
@@ -180,12 +204,12 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
       return;
     }
 
-    if (direction === "SALE" && overpaid > 0) {
+    if (direction === "SALE" && !initialInvoice && overpaid > 0) {
       alert("المبلغ المدفوع أكبر من صافي الفاتورة.");
       return;
     }
 
-    if (direction === "SALE" && paid < total) {
+    if (direction === "SALE" && !initialInvoice && paid < total) {
       alert("المبلغ المدفوع أكبر من صافي الفاتورة.");
       return;
     }
@@ -206,12 +230,14 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
       purchaseCustomerName: direction === "PURCHASE" ? matchedPurchaseCustomer?.name : null,
       customer, phone, notes: saleNotes.trim() || null,
       items: cart.map((item, index) => ({
+        ...(item.itemId ? { id: item.itemId } : {}),
         productId: item.productId,
         warehouseId: item.warehouseId,
         name: item.name,
         quantity: item.quantity,
         price: item.price,
         catalogPrice: item.catalogPrice ?? item.price,
+        discount: Number(item.discount || 0),
         notes: item.notes?.trim() || null,
         total: item.price * item.quantity,
       })),
@@ -238,10 +264,10 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
       setPayments([{ method: "نقدي", amount: "" }]);
       setSaleNotes("");
 
-      alert(direction === "PURCHASE" ? "تم تسجيل فاتورة الشراء وإضافة الكميات للمخزون." : "تم تسجيل البيع بنجاح.");
+      alert(initialInvoice ? "تم حفظ تعديل الفاتورة." : direction === "PURCHASE" ? "تم تسجيل فاتورة الشراء وإضافة الكميات للمخزون." : "تم تسجيل البيع بنجاح.");
     } catch (error) {
       console.error(error);
-      alert(direction === "PURCHASE" ? "حصل خطأ أثناء تسجيل الشراء." : "حصل خطأ أثناء تسجيل البيع.");
+      alert(error.message || (initialInvoice ? "تعذر حفظ تعديل الفاتورة." : direction === "PURCHASE" ? "حصل خطأ أثناء تسجيل الشراء." : "حصل خطأ أثناء تسجيل البيع."));
     } finally {
       setSaving(false);
     }
@@ -252,7 +278,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
       <div className="page-heading retail-sales-heading">
         <div>
           <p className="eyebrow">{direction === "PURCHASE" ? "المشتريات" : "المبيعات"}</p>
-          <h1>{direction === "PURCHASE" ? "فاتورة شراء" : "إنشاء فاتورة قطاعي جديدة"}</h1>
+          <h1>{initialInvoice ? `تعديل الفاتورة ${initialInvoice.invoiceNumber}` : direction === "PURCHASE" ? "فاتورة شراء" : "إنشاء فاتورة قطاعي جديدة"}</h1>
           <p className="muted">
             {direction === "PURCHASE" ? "إضافة الأصناف للمخزون بسعر الشراء المسجل." : "بيع سريع للعملاء داخل المحل."}
           </p>
@@ -264,9 +290,11 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
         </div>
       </div>
 
+      {initialInvoice && <p className="muted">اسم العميل ورقم هاتفه غير محفوظين في فواتير القطاعي القديمة؛ تعديل الدفعات من صفحة المعاملات.</p>}
+
       <section className="panel form-grid invoice-editor-info"><label className="retail-direction-field">
         اتجاه الفاتورة
-        <MuiSelect value={direction} onChange={(event) => {
+        <MuiSelect value={direction} disabled={Boolean(initialInvoice)} onChange={(event) => {
           setDirection(event.target.value);
           setCart([]);
           setSearch("");
@@ -303,6 +331,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
     placeholder="اكتب اسم العميل"
     value={customer}
     onChange={(e) => setCustomer(e.target.value)}
+    disabled={Boolean(initialInvoice)}
     required
   />
 </div><div className="retail-form-field">
@@ -311,13 +340,14 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
     id="customerPhone"
     type="tel"
     name="phone"
-    placeholder="مثال: 01012345678"
+    placeholder={initialInvoice ? "غير مسجل" : "مثال: 01012345678"}
     value={phone}
     onChange={(e) => setPhone(e.target.value)}
+    disabled={Boolean(initialInvoice)}
     dir="ltr"
     autoComplete="tel"
   />
-</div></>}<div className="invoice-editor-static-field"><span>تاريخ الفاتورة</span><strong>{new Date().toLocaleDateString("ar-EG")}</strong></div></section>
+</div></>}<div className="invoice-editor-static-field"><span>تاريخ الفاتورة</span><strong>{initialInvoice?.date || new Date().toLocaleDateString("ar-EG")}</strong></div></section>
 
       <div className="retail-sales-grid invoice-editor-workspace">
         {/* اختيار الأصناف */}
@@ -499,8 +529,9 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
 
 
           {/* تقسيم الدفع */}
+          {initialInvoice && <div className="panel retail-payment-summary">المدفوع: {money(paid)} — تعديل الدفعات من صفحة المعاملات.</div>}
           <div className="retail-payments-section">
-            {direction === "SALE" && <>
+            {direction === "SALE" && !initialInvoice && <>
             <div className="retail-payments-heading">
               <Banknote size={21} />
               <h3>طرق الدفع</h3>
@@ -607,12 +638,12 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
                 disabled={
                   saving ||
                   !cart.length ||
-                  (direction === "SALE" && (paid !== total || overpaid > 0))
+                  (direction === "SALE" && !initialInvoice && (paid !== total || overpaid > 0))
                 }
                 onClick={completeSale}
               >
                 <CheckCircle2 size={20} />
-                {saving ? "جارٍ الحفظ..." : direction === "PURCHASE" ? "تأكيد الشراء" : "تأكيد البيع"}
+                {saving ? "جارٍ الحفظ..." : initialInvoice ? "حفظ التعديلات" : direction === "PURCHASE" ? "تأكيد الشراء" : "تأكيد البيع"}
               </Button><Button type="button" className="btn-secondary" onClick={onBack}>إلغاء</Button></div>
     </div>
   );

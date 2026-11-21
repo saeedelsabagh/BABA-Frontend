@@ -32,6 +32,7 @@ export default function CustomerPage({
   invoices = [],
   invoiceSummary = null,
   transactions = [],
+  accountEntries = [],
   onBack,
   onOpenPrices,
   onAddInvoice,
@@ -69,18 +70,25 @@ export default function CustomerPage({
     0,
   );
   const netInvoiceTotal = invoiceTotal - returnTotal;
+  const purchaseTotal = accountEntries.filter((entry) => entry.kind === "PURCHASE")
+    .reduce((sum, entry) => sum + Number(entry.credit || 0), 0);
+  const accountNet = Number(accountEntries.at(-1)?.balance || 0);
   const paidTotal = invoiceSummary ? Number(invoiceSummary.paidTotal || 0) : customerInvoices.reduce(
     (sum, invoice) => sum + Number(invoice.paid || 0),
     0,
   );
   const invoiceRemaining = Math.max(netInvoiceTotal - paidTotal, 0);
   const receiptTotal = customerTransactions
-    .filter((transaction) => transaction.type === "استلام")
+    .filter((transaction) => transaction.cashDirection === "IN"
+      && !["SUPPLIER_REFUND"].includes(transaction.typeCode))
     .reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
   const paymentRate = netInvoiceTotal > 0 ? Math.min(100, Math.round((paidTotal / netInvoiceTotal) * 100)) : null;
-  const hasHistory = Number(invoiceSummary?.invoiceCount ?? customerInvoices.length) > 0 || customerTransactions.length > 0;
+  const hasHistory = Number(invoiceSummary?.invoiceCount ?? customerInvoices.length) > 0
+    || customerTransactions.length > 0 || purchaseTotal > 0;
   const rating = !hasHistory
     ? { label: "بيانات غير كافية", tone: "neutral", description: "سجّل فواتير أو معاملات للعميل عشان يظهر تقييم واقعي." }
+    : netInvoiceTotal <= 0
+      ? { label: "تعامل شراء", tone: "neutral", description: "تابع المستحقات والمدفوعات للتاجر من صافي الحساب وسجل الفواتير." }
     : (paymentRate !== null && paymentRate >= 90 && invoiceRemaining <= 0)
       ? { label: "عميل ملتزم", tone: "good", description: "نسبة السداد مرتفعة ومفيش رصيد متبقّي مسجل." }
       : (paymentRate !== null && paymentRate >= 60)
@@ -138,7 +146,17 @@ export default function CustomerPage({
 
       <div className="stats-grid customer-profile-stats">
         <div className="stat-card customer-profile-stat">
-          <div className="stat-top"><span>إجمالي الفواتير</span><ReceiptText size={21} /></div>
+          <div className="stat-top"><span>صافي الحساب</span><Wallet size={21} /></div>
+          <strong>{money(Math.abs(accountNet))}</strong>
+          <span>{accountNet < 0 ? "علينا للتاجر" : accountNet > 0 ? "لنا عند العميل" : "الحساب متعادل"}</span>
+        </div>
+        <div className="stat-card customer-profile-stat">
+          <div className="stat-top"><span>مشترياتنا منه</span><ReceiptText size={21} /></div>
+          <strong>{money(purchaseTotal)}</strong>
+          <span>فواتير الشراء المؤكدة</span>
+        </div>
+        <div className="stat-card customer-profile-stat">
+          <div className="stat-top"><span>إجمالي فواتير البيع</span><ReceiptText size={21} /></div>
           <strong>{money(invoiceTotal)}</strong>
           <span>{Number(invoiceSummary?.invoiceCount ?? customerInvoices.filter((invoice) => !invoice.isReturn).length)} فاتورة بيع</span>
         </div>
@@ -158,7 +176,7 @@ export default function CustomerPage({
           <span>{paymentRate === null ? "لا توجد بيانات سداد" : `${paymentRate}% من قيمة الفواتير`}</span>
         </div>
         <div className="stat-card customer-profile-stat">
-          <div className="stat-top"><span>المتبقي من الفواتير</span><Wallet size={21} /></div>
+          <div className="stat-top"><span>المتبقي من فواتير البيع</span><Wallet size={21} /></div>
           <strong>{money(invoiceRemaining)}</strong>
           <span>حسب إجمالي الفواتير والمدفوع</span>
         </div>
@@ -238,7 +256,7 @@ export default function CustomerPage({
           <div className="customer-profile-detail-item"><Phone size={20} /><span className="customer-profile-detail-label">رقم الهاتف</span><strong>{customer.phone || "غير مسجل"}</strong></div>
           <div className="customer-profile-detail-item"><CreditCard size={20} /><span className="customer-profile-detail-label">نوع العميل</span><strong>{customer.category === "BIG_WHOLESALE" ? "جملة كبير" : "جملة متوسط"}</strong></div>
           <div className="customer-profile-detail-item"><Mail size={20} /><span className="customer-profile-detail-label">العنوان</span><strong>{customer.address || "غير مسجل"}</strong></div>
-          <div className="customer-profile-detail-item"><Wallet size={20} /><span className="customer-profile-detail-label">رصيد الحساب المسجل</span><strong>{money(customer.balance)}</strong></div>
+          <div className="customer-profile-detail-item"><Wallet size={20} /><span className="customer-profile-detail-label">صافي الفواتير والمعاملات</span><strong>{money(accountNet)}</strong></div>
         </div>
       </section>
 

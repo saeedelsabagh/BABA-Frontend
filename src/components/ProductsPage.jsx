@@ -9,7 +9,6 @@ import {
   Package,
   Trash2,
   ArrowRight,
-  X,
   Pencil,
   Check,
   MapPin,
@@ -17,16 +16,12 @@ import {
 
 const money = (value) =>
   `${Number(value || 0).toLocaleString("en-US")} ج.م`;
-
-const createId = () =>
-  `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+const emptyProduct = { name: "", unit: "قطعة", code: "", description: "", purchasePrice: "", wholesalePrice: "", retailPrice: "", quantity: "" };
 
 export default function Warehouses({
   isAdmin = false,
   products = [],
-  setProducts,
   warehouses = [],
-  setWarehouses,
   onRefresh,
 }) {
   const [selectedWarehouseId, setSelectedWarehouseId] = useState(null);
@@ -35,32 +30,21 @@ export default function Warehouses({
   const [searchMode, setSearchMode] = useState("local");
   const [showWarehouseForm, setShowWarehouseForm] = useState(false);
   const [showProductForm, setShowProductForm] = useState(false);
-  const [productMode, setProductMode] = useState("existing");
-  const [existingProductId, setExistingProductId] = useState("");
   const [warehouseName, setWarehouseName] = useState("");
-  const [editingPriceId, setEditingPriceId] = useState(null);
+  const [editingProduct, setEditingProduct] = useState(null);
+  const [savingProduct, setSavingProduct] = useState(false);
   const [editingSupplierId, setEditingSupplierId] = useState(null);
   const [supplierOptions, setSupplierOptions] = useState([]);
 
-  const [priceForm, setPriceForm] = useState({
-    wholesalePrice: "",
-    retailPrice: "",
-  });
-
-  const [productForm, setProductForm] = useState({
-    name: "",
-    unit: "قطعة",
-    purchasePrice: "",
-    wholesalePrice: "",
-    retailPrice: "",
-    quantity: "",
-  });
+  const [productForm, setProductForm] = useState(emptyProduct);
 
   useEffect(() => {
     if (selectedWarehouseId == null && warehouses.length) {
       setSelectedWarehouseId(warehouses[0].id);
     }
   }, [selectedWarehouseId, warehouses]);
+
+  useEffect(() => setEditingProduct(null), [selectedWarehouseId]);
 
   const selectedWarehouse = warehouses.find(
     (warehouse) => warehouse.id === selectedWarehouseId,
@@ -167,42 +151,25 @@ export default function Warehouses({
     const wholesalePrice = Number(productForm.wholesalePrice);
     const retailPrice = Number(productForm.retailPrice);
     if (!Number.isSafeInteger(quantity) || quantity <= 0
-        || (productMode === "new" && (!name || products.some((item) => item.name.trim().toLowerCase() === name.toLowerCase())
+        || !name || products.some((item) => item.name.trim().toLowerCase() === name.toLowerCase())
         || !Number.isFinite(purchasePrice) || purchasePrice < 0
         || !Number.isFinite(wholesalePrice) || wholesalePrice < 0
-        || !Number.isFinite(retailPrice) || retailPrice < 0))) {
-      return alert("أدخل كمية أكبر من صفر وراجع اسم الصنف والأسعار. إذا كان الصنف موجودًا، اختر إضافته من القائمة.");
+        || !Number.isFinite(retailPrice) || retailPrice < 0) {
+      return alert("أدخل صنفًا جديدًا وكمية أكبر من صفر، وراجع الأسعار.");
     }
     try {
-      if (productMode === "new") {
-        await api.warehouses.createProductAndStock(selectedWarehouse.id, {
-          name,
-          unit: productForm.unit.trim() || "قطعة",
-          purchasePrice,
-          wholesalePrice,
-          retailPrice,
-          quantity,
-        });
-      } else {
-        const product = products.find((item) => String(item.id) === existingProductId);
-        if (!product) return alert("اختر صنفًا موجودًا.");
-        const stock = selectedWarehouse.stockItems?.find((row) => row.productId === product.id);
-        if (stock) {
-          const newQuantity = Number(stock.quantity) + quantity;
-          if (!Number.isSafeInteger(newQuantity)) return alert("الكمية الناتجة كبيرة جدًا.");
-          await api.warehouses.updateStock(stock.id, {
-            warehouseId: selectedWarehouse.id,
-            productId: product.id,
-            quantity: newQuantity,
-            version: stock.version,
-          });
-        } else {
-          await api.warehouses.addStock(selectedWarehouse.id, { productId: product.id, quantity });
-        }
-      }
+      await api.warehouses.createProductAndStock(selectedWarehouse.id, {
+        name,
+        unit: productForm.unit.trim() || "قطعة",
+        code: productForm.code.trim() || null,
+        description: productForm.description.trim() || null,
+        purchasePrice,
+        wholesalePrice,
+        retailPrice,
+        quantity,
+      });
       await onRefresh?.();
-      setProductForm({ name: "", unit: "قطعة", purchasePrice: "", wholesalePrice: "", retailPrice: "", quantity: "" });
-      setExistingProductId("");
+      setProductForm(emptyProduct);
       setShowProductForm(false);
     } catch (error) {
       alert(error.message || "تعذر إضافة الصنف للمخزن");
@@ -210,52 +177,51 @@ export default function Warehouses({
     }
   };
 
-  const updateQuantity = async (warehouseId, productId, value) => {
-    const quantity = Number(value);
-    const warehouse = warehouses.find((item) => item.id === warehouseId);
-    const stock = warehouse?.stockItems?.find((item) => item.productId === productId);
-    if (!stock || !Number.isInteger(quantity) || quantity < 0) return alert("الكمية لازم تكون صفر أو أكبر.");
-    try {
-      await api.warehouses.updateStock(stock.id, {
-        warehouseId,
-        productId,
-        quantity,
-        version: stock.version,
-      });
-      await onRefresh?.();
-    } catch (error) {
-      alert(error.message || "تعذر تحديث كمية المخزون");
-      await onRefresh?.();
-    }
+  const openProductEditor = (product) => {
+    const stock = selectedWarehouse?.stockItems?.find((row) => row.productId === product.id);
+    if (!stock) return;
+    setShowProductForm(false);
+    setEditingProduct({
+      stockId: stock.id, version: stock.version, name: product.name,
+      unit: product.unit || "قطعة", code: product.code || "",
+      description: product.description || "",
+      purchasePrice: String(product.purchasePrice ?? 0),
+      wholesalePrice: String(product.wholesalePrice ?? 0),
+      retailPrice: String(product.retailPrice ?? 0),
+      quantity: String(stock.quantity),
+    });
   };
 
-  const savePrices = async (product) => {
-    const wholesalePrice = Number(priceForm.wholesalePrice);
-    const retailPrice = Number(priceForm.retailPrice);
-    if (![wholesalePrice, retailPrice].every((value) => Number.isFinite(value) && value >= 0)) return alert("راجع الأسعار.");
+  const changeProductField = (field, value) =>
+    setEditingProduct((current) => ({ ...current, [field]: value }));
+
+  const saveProduct = async (event) => {
+    event.preventDefault();
+    const name = editingProduct.name.trim();
+    const quantity = Number(editingProduct.quantity);
+    const purchasePrice = Number(editingProduct.purchasePrice);
+    const wholesalePrice = Number(editingProduct.wholesalePrice);
+    const retailPrice = Number(editingProduct.retailPrice);
+    if (!name || !Number.isSafeInteger(quantity) || quantity < 0
+        || [purchasePrice, wholesalePrice, retailPrice].some((value) => !Number.isFinite(value) || value < 0)) {
+      return alert("راجع الاسم والكمية والأسعار.");
+    }
+    setSavingProduct(true);
     try {
-      const currentPrices = await api.productPrices.list();
-      for (const value of [
-        { category: "MEDIUM_WHOLESALE", price: wholesalePrice },
-        { category: "SMALL_WHOLESALE", price: retailPrice },
-      ]) {
-        const existing = currentPrices.find((row) => row.productId === product.id && row.category === value.category);
-        const payload = { productId: product.id, ...value };
-        if (existing) await api.productPrices.update(existing.id, payload);
-        else await api.productPrices.create(payload);
-      }
-      await api.products.update(product.id, {
-        name: product.name,
-        unit: product.unit || "قطعة",
-        code: product.code || null,
-        description: product.description || null,
-        purchasePrice: Number(product.purchasePrice || 0),
-        wholesalePrice,
+      await api.warehouses.updateProductAndStock(editingProduct.stockId, {
+        name, unit: editingProduct.unit.trim() || "قطعة",
+        code: editingProduct.code.trim() || null,
+        description: editingProduct.description.trim() || null,
+        purchasePrice, wholesalePrice, retailPrice, quantity,
+        version: editingProduct.version,
       });
+      setEditingProduct(null);
       await onRefresh?.();
-      setEditingPriceId(null);
     } catch (error) {
-      alert(error.message || "تعذر تحديث الأسعار");
+      alert(error.message || "تعذر تعديل الصنف. حدّث الصفحة وحاول مرة أخرى.");
+      await onRefresh?.();
+    } finally {
+      setSavingProduct(false);
     }
   };
 
@@ -508,136 +474,43 @@ export default function Warehouses({
               <button
                 type="button"
                 className="btn-primary"
-                onClick={() =>
-                  setShowProductForm((value) => !value)
-                }
+                onClick={() => { setEditingProduct(null); setShowProductForm(true); }}
               >
                 <Plus size={18} />
-                إضافة صنف للمخزن
+                إنشاء صنف جديد
               </button>
             </div>
 
-            {showProductForm && (
-              <FormDialog title="إضافة صنف للمخزن" onClose={() => setShowProductForm(false)}><form
-                className="panel form-grid warehouse-product-form warehouses-product-form"
-                onSubmit={addProduct}
-              >
-                <label>نوع الإضافة
-                  <select value={productMode} onChange={(event) => setProductMode(event.target.value)}>
-                    <option value="existing">إضافة كمية لصنف موجود</option>
-                    <option value="new">إنشاء صنف جديد وإضافته</option>
-                  </select>
-                </label>
-                {productMode === "existing" && <label>الصنف الموجود
-                  <select required value={existingProductId} onChange={(event) => setExistingProductId(event.target.value)}>
-                    <option value="">اختر الصنف</option>
-                    {products.map((product) => <option key={product.id} value={product.id}>{product.name}</option>)}
-                  </select>
-                </label>}
-                {productMode === "new" && <>
-                <label>
-                  اسم الصنف
-
-                  <input
-                    required
-                    value={productForm.name}
-                    onChange={(event) =>
-                      setProductForm({
-                        ...productForm,
-                        name: event.target.value,
-                      })
-                    }
-                    placeholder="اسم الصنف"
-                  />
-                </label>
-
-                <label>
-                  الوحدة
-
-                  <input
-                    value={productForm.unit}
-                    onChange={(event) =>
-                      setProductForm({
-                        ...productForm,
-                        unit: event.target.value,
-                      })
-                    }
-                    placeholder="قطعة، كرتونة..."
-                  />
-                </label>
-
-                <label>
-                  سعر الشراء
-                  <input type="number" min="0" step="0.01" required value={productForm.purchasePrice} onChange={(event) => setProductForm({ ...productForm, purchasePrice: event.target.value })} />
-                </label>
-                <label>
-                  سعر الجملة
-
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    required
-                    value={productForm.wholesalePrice}
-                    onChange={(event) =>
-                      setProductForm({
-                        ...productForm,
-                        wholesalePrice: event.target.value,
-                      })
-                    }
-                  />
-                </label>
-
-                <label>
-                  سعر القطاعي
-
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    required
-                    value={productForm.retailPrice}
-                    onChange={(event) =>
-                      setProductForm({
-                        ...productForm,
-                        retailPrice: event.target.value,
-                      })
-                    }
-                  />
-                </label>
-                </>}
-
-                <label>
-                  {productMode === "existing" ? "الكمية المراد إضافتها" : "الكمية في هذا المخزن"}
-
-                  <input
-                    type="number"
-                    min="1"
-                    required
-                    value={productForm.quantity}
-                    onChange={(event) =>
-                      setProductForm({
-                        ...productForm,
-                        quantity: event.target.value,
-                      })
-                    }
-                  />
-                </label>
-
-                <div className="form-actions">
-                  <button className="btn-primary" type="submit">
-                    حفظ الصنف
-                  </button>
-
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => setShowProductForm(false)}
-                  >
-                    إلغاء
-                  </button>
-                </div>
-              </form></FormDialog>
+            {(showProductForm || editingProduct) && (
+              <FormDialog title={editingProduct ? "تعديل الصنف" : "إنشاء صنف جديد"}
+                onClose={() => { setShowProductForm(false); setEditingProduct(null); }} busy={savingProduct}>
+                <form className="panel form-grid warehouse-product-form warehouses-product-form"
+                  onSubmit={editingProduct ? saveProduct : addProduct}>
+                  {editingProduct && <p className="muted wide-field">الاسم والأسعار لكل المخازن؛ الكمية في {selectedWarehouse.name} فقط.</p>}
+                  {[
+                    ["name", "اسم الصنف", "text", 150], ["unit", "الوحدة", "text", 80],
+                    ["code", "الكود", "text", 80], ["description", "الوصف", "text", 255],
+                    ["purchasePrice", "سعر التاجر اليدوي (عند غياب السعر التلقائي)", "number"], ["wholesalePrice", "سعر الجملة", "number"],
+                    ["retailPrice", "سعر القطاعي", "number"], ["quantity", `الكمية في ${selectedWarehouse.name}`, "number"],
+                  ].map(([field, label, type, maxLength]) => (
+                    <label key={field}>{label}<input
+                      autoFocus={field === "name"} type={type} maxLength={maxLength}
+                      min={type === "number" ? (field === "quantity" && !editingProduct ? "1" : "0") : undefined}
+                      step={type === "number" ? (field === "quantity" ? "1" : "0.01") : undefined}
+                      required={["name", "purchasePrice", "wholesalePrice", "retailPrice", "quantity"].includes(field)}
+                      value={(editingProduct || productForm)[field]}
+                      onChange={(event) => editingProduct
+                        ? changeProductField(field, event.target.value)
+                        : setProductForm((current) => ({ ...current, [field]: event.target.value }))}
+                    /></label>
+                  ))}
+                  <div className="form-actions wide-field">
+                    <button className="btn-primary" type="submit" disabled={savingProduct}>
+                      {savingProduct ? "جارٍ الحفظ..." : "حفظ"}
+                    </button>
+                  </div>
+                </form>
+              </FormDialog>
             )}
 
             {isAdmin && <div className="panel warehouse-valuation-summary" role="status">
@@ -666,7 +539,21 @@ export default function Warehouses({
 
                 <tbody>
                   {localProducts.map((product, index) => (
-                    <tr key={product.id}>
+                    <tr
+                      key={product.id}
+                      className={editingProduct?.stockId === selectedWarehouse.stockItems?.find((row) => row.productId === product.id)?.id ? "warehouse-row-editing" : ""}
+                      onClick={(event) => {
+                        if (!event.target.closest("button, input, select, a")) openProductEditor(product);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                          event.preventDefault();
+                          openProductEditor(product);
+                        }
+                      }}
+                      tabIndex={0}
+                      aria-label={`تعديل ${product.name}`}
+                    >
                       <td>{index + 1}</td>
 
                       <td>
@@ -678,23 +565,7 @@ export default function Warehouses({
                       <td>{product.unit || "قطعة"}</td>
 
                       <td>
-                        <input
-                          className="warehouse-quantity-input"
-                          type="number"
-                          min="0"
-                          value={getQuantity(
-                            selectedWarehouse,
-                            product.id,
-                          )}
-                          onChange={(event) =>
-                            updateQuantity(
-                              selectedWarehouse.id,
-                              product.id,
-                              event.target.value,
-                            )
-                          }
-                          aria-label={`كمية ${product.name}`}
-                        />
+                        <strong>{getQuantity(selectedWarehouse, product.id)}</strong>
                       </td>
 
                       {isAdmin && <td>
@@ -727,7 +598,11 @@ export default function Warehouses({
                       </td>}
                       {isAdmin && <td>{(() => {
                         const stock = selectedWarehouse.stockItems?.find((row) => row.productId === product.id);
-                        return stock?.purchaseUnitCost == null ? "—" : money(stock.purchaseUnitCost);
+                        return <button type="button" className="btn-secondary warehouse-supplier-button"
+                          title="إدخال سعر التاجر اليدوي من تعديل الصنف" onClick={() => openProductEditor(product)}>
+                          {stock?.purchaseUnitCost == null ? "أدخل السعر" : money(stock.purchaseUnitCost)}
+                          {stock?.valuationStatus === "MANUAL_PRICE" ? " (يدوي)" : ""}
+                        </button>;
                       })()}</td>}
                       {isAdmin && <td>{(() => {
                         const stock = selectedWarehouse.stockItems?.find((row) => row.productId === product.id);
@@ -751,24 +626,9 @@ export default function Warehouses({
                           <button
                             type="button"
                             className="small-icon"
-                            title="تعديل أسعار الصنف في كل المخازن"
-                            aria-label={`تعديل أسعار ${product.name}`}
-                            onClick={() => {
-                              setEditingPriceId(product.id);
-
-                              setPriceForm({
-                                wholesalePrice: String(
-                                  product.wholesalePrice ??
-                                    product.price ??
-                                    0,
-                                ),
-                                retailPrice: String(
-                                  product.retailPrice ??
-                                    product.price ??
-                                    0,
-                                ),
-                              });
-                            }}
+                            title="تعديل بيانات الصنف وكميته"
+                            aria-label={`تعديل ${product.name}`}
+                            onClick={() => openProductEditor(product)}
                           >
                             <Pencil size={17} />
                           </button>
@@ -786,67 +646,6 @@ export default function Warehouses({
                           </button>
                         </div>
 
-                        {editingPriceId === product.id && (
-                          <div className="warehouse-price-editor">
-                            <label>
-                              سعر الجملة
-
-                              <input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={priceForm.wholesalePrice}
-                                onChange={(event) =>
-                                  setPriceForm({
-                                    ...priceForm,
-                                    wholesalePrice:
-                                      event.target.value,
-                                  })
-                                }
-                              />
-                            </label>
-
-                            <label>
-                              سعر القطاعي
-
-                              <input
-                                type="number"
-                                min="0"
-                                step="0.01"
-                                value={priceForm.retailPrice}
-                                onChange={(event) =>
-                                  setPriceForm({
-                                    ...priceForm,
-                                    retailPrice:
-                                      event.target.value,
-                                  })
-                                }
-                              />
-                            </label>
-
-                            <div className="warehouse-row-actions">
-                              <button
-                                type="button"
-                                className="small-icon"
-                                title="حفظ الأسعار لكل المخازن"
-                                onClick={() => savePrices(product)}
-                              >
-                                <Check size={17} />
-                              </button>
-
-                              <button
-                                type="button"
-                                className="small-icon"
-                                title="إلغاء"
-                                onClick={() =>
-                                  setEditingPriceId(null)
-                                }
-                              >
-                                <X size={17} />
-                              </button>
-                            </div>
-                          </div>
-                        )}
                       </td>
                     </tr>
                   ))}

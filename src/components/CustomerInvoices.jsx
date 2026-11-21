@@ -1,5 +1,4 @@
 import { MuiInput } from "./MuiControls.jsx";
-import NoteField from "./NoteField.jsx";
 import FormDialog from "./FormDialog.jsx";
 import {
   Button,
@@ -12,8 +11,9 @@ import {
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { api } from "../api/baba.js";
 import { printInvoice } from "../printInvoice.js";
-import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
+import InfiniteLoadMore, { useBackendInfiniteList, useInfiniteList } from "./InfiniteLoadMore.jsx";
 import { toInvoiceView } from "../api/invoices.js";
+import { transactionTypeInfo } from "../api/transactions.js";
 import {
   ArrowRight,
   Search,
@@ -21,53 +21,46 @@ import {
   Pencil,
   Printer,
   Trash2,
-  Save,
   X,
 } from "lucide-react";
 
 const money = (n) => `${Number(n || 0).toLocaleString("en-US")} ج.م`;
 const invoiceStatusLabel = (invoice) => invoice.isWaste ? "تالف" : invoice.isReturn ? "مرتجع" : invoice.direction === "PURCHASE" ? "شراء" : "بيع";
+const paymentLabels = { CASH: "نقدي", BANK_TRANSFER: "تحويل بنكي", VODAFONE_CASH: "فودافون كاش",
+  ORANGE_CASH: "أورنج كاش", ETISALAT_CASH: "اتصالات كاش", WE_PAY: "WE Pay",
+  INSTAPAY: "إنستا باي", POSTAL_TRANSFER: "البريد المصري", OTHER: "أخرى" };
 
-export default function CustomerInvoices({ customer, invoiceSummary = null, paymentSummary = {}, products = [], onBack, onRefresh, focusInvoiceId, onFocusHandled }) {
+export default function CustomerInvoices({ customer, onBack, onRefresh, onEditInvoice }) {
   const [search, setSearch] = useState("");
   const [expandedInvoice, setExpandedInvoice] = useState(null);
-  const [editingItem, setEditingItem] = useState(null);
-  const [editForm, setEditForm] = useState({});
-  const [editingInvoice, setEditingInvoice] = useState(null);
-  const [invoiceForm, setInvoiceForm] = useState({});
+  const [ledger, setLedger] = useState([]);
+  const [ledgerError, setLedgerError] = useState("");
+  const [ledgerLoading, setLedgerLoading] = useState(false);
+  const reloadLedger = useCallback(async () => {
+    if (!customer?.id) return;
+    setLedgerLoading(true);
+    try {
+      setLedger((await api.customers.ledger(customer.id)).reverse());
+      setLedgerError("");
+    } catch (error) {
+      setLedger([]);
+      setLedgerError(error.message || "تعذر تحميل سجل الحساب");
+    } finally { setLedgerLoading(false); }
+  }, [customer?.id]);
+  useEffect(() => { reloadLedger(); }, [reloadLedger]);
+  const { visibleItems: ledgerRows, hasMore: moreLedger, loadMore: loadMoreLedger } =
+    useInfiniteList(ledger, String(customer?.id || ""));
 
   const fetchPage = useCallback(async (page, size) => {
     if (!customer?.id) return { content: [], totalElements: 0, hasNext: false };
     const response = await api.invoices.page({
-      page, size, customerId: customer.id, direction: "SALE", status: "CONFIRMED", keyword: search.trim(),
+      page, size, customerId: customer.id, status: "CONFIRMED", keyword: search.trim(),
     });
     return { ...response, content: (response.content || []).map((invoice) => toInvoiceView(invoice)) };
   }, [customer?.id, search]);
   const { items: visibleItems, totalCount: totalRows, hasMore, loading: pageLoading, error: pageError, loadMore, reload } =
     useBackendInfiniteList(fetchPage, `${customer?.id || ""}|${search}`);
   const rows = visibleItems;
-
-  useEffect(() => {
-    if (!focusInvoiceId) return;
-    const invoice = rows.find((row) => String(row.id) === String(focusInvoiceId));
-    if (!invoice) return;
-    setExpandedInvoice(invoice.id);
-    setEditingInvoice(invoice.id);
-    setInvoiceForm({ discount: String(invoice.discount || 0), date: invoice.date || "" });
-    onFocusHandled?.();
-  }, [focusInvoiceId, rows, onFocusHandled]);
-
-  const total = !search && invoiceSummary ? Number(invoiceSummary.invoiceTotal || 0) : rows.reduce(
-    (sum, invoice) => sum + Number(invoice.total || 0) * (invoice.isReturn ? -1 : 1),
-    0,
-  );
-
-  const paid = !search && invoiceSummary ? Number(invoiceSummary.paidTotal || 0) : rows.reduce(
-    (sum, invoice) => sum + Number(invoice.paid || 0),
-    0,
-  );
-
-  const remainingTotal = Math.max(0, total - paid);
 
   if (!customer) {
     return (
@@ -77,27 +70,6 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
 
   const toggleInvoice = (id) => {
     setExpandedInvoice((current) => (current === id ? null : id));
-  };
-
-  const updateItem = async (invoice, itemIndex, updatedItem) => {
-    if (invoice.isReturn) return;
-    const current = invoice.items[itemIndex];
-    const product = products.find((row) => row.name === String(updatedItem.name || "").trim());
-    const productId = product?.id || current.productId;
-    try {
-      await api.invoices.updateItem(invoice.id, current.id, {
-        productId,
-        warehouseId: current.warehouseId,
-        quantity: Number(updatedItem.quantity ?? updatedItem.qty),
-        discount: Number(current.discount || 0),
-        notes: updatedItem.notes?.trim() || null,
-      });
-      await onRefresh?.();
-      await reload();
-      setEditingItem(null);
-    } catch (error) {
-      alert(error.message || "تعذر تعديل صنف الفاتورة. حاول مرة أخرى.");
-    }
   };
 
   const removeItem = async (invoice, itemIndex) => {
@@ -112,6 +84,7 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
       await api.invoices.deleteItem(invoice.id, item.id);
       await onRefresh?.();
       await reload();
+      await reloadLedger();
     } catch (error) {
       alert(error.message || "تعذر حذف صنف الفاتورة. حاول مرة أخرى.");
     }
@@ -123,39 +96,13 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
       await api.invoices.remove(invoice.id);
       await onRefresh?.();
       await reload();
+      await reloadLedger();
       setExpandedInvoice(null);
     } catch (error) {
       alert(error.message || "تعذر إلغاء الفاتورة. حاول مرة أخرى.");
     }
   };
 
-  const saveInvoice = async (invoice) => {
-    const newDiscount = Number(invoiceForm.discount);
-    const subtotal = invoice.items.reduce((sum, item) => sum + Number(item.lineTotal ?? (Number(item.quantity ?? item.qty) * Number(item.price))), 0);
-    if (!Number.isFinite(newDiscount) || newDiscount < 0 || newDiscount > subtotal) return alert("راجع قيمة الخصم.");
-    try {
-      await api.invoices.update(invoice.id, {
-        invoiceNumber: invoice.invoiceNumber,
-        createdAt: invoiceForm.date ? `${invoiceForm.date}T00:00:00` : undefined,
-        customerId: invoice.customerId,
-        type: invoice.type,
-        discount: newDiscount,
-        notes: invoiceForm.notes ?? invoice.notes ?? null,
-        items: invoice.items.map((item) => ({
-          productId: item.productId,
-          warehouseId: item.warehouseId,
-          quantity: Number(item.quantity ?? item.qty),
-          discount: Number(item.discount || 0),
-          notes: item.notes || null,
-        })),
-      });
-      await onRefresh?.();
-      await reload();
-      setEditingInvoice(null);
-    } catch (error) {
-      alert(error.message || "تعذر تعديل الفاتورة. حاول مرة أخرى.");
-    }
-  };
   return (
     <div className="page-stack customer-invoices-page">
       <Button className="back-button" onClick={onBack}>
@@ -170,6 +117,32 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
           <p className="muted">عرض وإدارة فواتير العميل.</p>
         </div>
       </div>
+
+      <section className="panel customer-ledger-panel">
+        <div className="panel-heading"><div><h2>سجل الفواتير والمعاملات</h2>
+          <p className="muted">الأحدث أولًا؛ البيع يزيد حقك، والشراء يزيد حق التاجر، والدفعات تُخصم من الصافي. المعاملات القديمة بلا وقت دقيق تظهر عند منتصف الليل.</p></div>
+          {!ledgerError && <strong>{Number(ledger[0]?.balance || 0) < 0 ? "عليك له" : "لك عنده"}: {money(Math.abs(Number(ledger[0]?.balance || 0)))}</strong>}</div>
+        {ledgerError && <p className="error-message" role="alert">{ledgerError}</p>}
+        {ledgerLoading && <p className="muted" role="status">جارٍ تحميل سجل الحساب...</p>}
+        {!ledgerLoading && !ledgerError && <>
+          <div className="table-scroll"><Table size="small"><TableHead><TableRow>
+            <TableCell>التاريخ والوقت</TableCell><TableCell>الحركة</TableCell><TableCell>المرجع</TableCell><TableCell>طريقة الدفع</TableCell>
+            <TableCell>زيادة حقك (+)</TableCell><TableCell>زيادة حقه (−)</TableCell><TableCell>الصافي التراكمي</TableCell>
+          </TableRow></TableHead><TableBody>
+            {ledgerRows.map((entry) => <TableRow key={`${entry.kind}-${entry.id}`}>
+              <TableCell dir="ltr">{entry.kind === "RETURN" ? entry.occurredAt?.slice(0, 10) : entry.occurredAt?.replace("T", " ").slice(0, 16)}</TableCell>
+              <TableCell>{entry.kind === "INVOICE" ? "فاتورة بيع" : entry.kind === "PURCHASE" ? "فاتورة شراء" : entry.kind === "RETURN" ? "مرتجع / تالف" : transactionTypeInfo(entry.transactionType).label}</TableCell>
+              <TableCell>{entry.reference || (entry.kind === "TRANSACTION" ? `معاملة #${entry.id}` : `#${entry.id}`)}</TableCell>
+              <TableCell>{paymentLabels[entry.paymentMethod] || "—"}</TableCell>
+              <TableCell>{Number(entry.debit) > 0 ? money(entry.debit) : "—"}</TableCell>
+              <TableCell>{Number(entry.credit) > 0 ? money(entry.credit) : "—"}</TableCell>
+              <TableCell><strong>{money(entry.balance)}</strong></TableCell>
+            </TableRow>)}
+            {!ledger.length && <TableRow><TableCell colSpan={7} className="empty-state">لا توجد حركات مسجلة.</TableCell></TableRow>}
+          </TableBody></Table></div>
+          <InfiniteLoadMore hasMore={moreLedger} onLoadMore={loadMoreLedger} loadedCount={ledgerRows.length} totalCount={ledger.length} />
+        </>}
+      </section>
 
       <section className="panel customer-invoices-panel">
         <div className="table-toolbar customer-invoices-toolbar">
@@ -197,7 +170,7 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
           </div>
 
           <span className="muted customer-invoices-count">
-            {search ? totalRows : Number(invoiceSummary?.invoiceCount ?? totalRows)} فاتورة
+            {totalRows} فاتورة
           </span>
         </div>
 
@@ -211,7 +184,8 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
                 <TableCell>حالة الفاتورة</TableCell>
                 <TableCell>الإجمالي</TableCell>
                 <TableCell>الإجراءات</TableCell>
-                <TableCell>نوع الدفع</TableCell>
+                <TableCell>المسدّد</TableCell>
+                <TableCell>المتبقي</TableCell>
               </TableRow>
             </TableHead>
 
@@ -219,13 +193,7 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
               {visibleItems.map((invoice, index) => {
                 const expanded = expandedInvoice === invoice.id;
 
-                const editing = editingInvoice === invoice.id;
                 const editable = invoice.status !== "CANCELLED" && !invoice.isReturn;
-
-                const remaining = Math.max(
-                  0,
-                  Number(invoice.total || 0) - Number(invoice.paid || 0),
-                );
 
                 return (
                   <Fragment key={invoice.id}>
@@ -246,23 +214,7 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
                         </strong>
                       </TableCell>
 
-                      <TableCell>
-                        {editing ? (
-                          <MuiInput
-                            type="date"
-                            value={invoiceForm.date || invoice.date || ""}
-                            onClick={(e) => e.stopPropagation()}
-                            onChange={(e) =>
-                              setInvoiceForm({
-                                ...invoiceForm,
-                                date: e.target.value,
-                              })
-                            }
-                          />
-                        ) : (
-                          invoice.date
-                        )}
-                      </TableCell>
+                      <TableCell>{invoice.date}</TableCell>
 
                       <TableCell>
                         <span className={`customer-invoice-kind ${invoice.isReturn ? "return" : "sale"}`}>
@@ -270,57 +222,11 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
                         </span>
                       </TableCell>
 
-                      <TableCell>
-                        {editing ? (
-                          <>
-                          <MuiInput
-                            type="number"
-                            min="0"
-                            value={invoiceForm.discount}
-                            onClick={(e) => e.stopPropagation()}
-                            onChange={(e) =>
-                              setInvoiceForm({
-                                ...invoiceForm,
-                                discount: e.target.value,
-                              })
-                            }
-                          />
-                            <NoteField compact label="ملاحظات الفاتورة" value={invoiceForm.notes || ""} onChange={(e) => setInvoiceForm({ ...invoiceForm, notes: e.target.value })} />
-                          </>
-                        ) : (
-                          <strong>{money(invoice.total)}</strong>
-                        )}
-                      </TableCell>
+                      <TableCell><strong>{money(invoice.total)}</strong></TableCell>
 
                       <TableCell>
                         <div className="row-actions customer-invoice-actions">
-                          {editing ? (
-                            <>
-                              <Button
-                                type="button"
-                                className="btn-primary"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  saveInvoice(invoice);
-                                }}
-                              >
-                                <Save size={17} />
-                                حفظ
-                              </Button>
-
-                              <Button
-                                type="button"
-                                className="btn-secondary"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setEditingInvoice(null);
-                                }}
-                              >
-                                <X size={17} />
-                                إلغاء
-                              </Button>
-                            </>
-                          ) : editable ? (
+                          {editable ? (
                             <Button
                               type="button"
                               className="btn-secondary"
@@ -328,15 +234,7 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
                               aria-label="تعديل الفاتورة"
                               onClick={(e) => {
                                 e.stopPropagation();
-
-                                setInvoiceForm({
-                                  discount: String(invoice.discount || 0),
-                                  date: invoice.date || "",
-                                  notes: invoice.notes || "",
-                                });
-
-                                setEditingInvoice(invoice.id);
-                                setExpandedInvoice(invoice.id);
+                                onEditInvoice?.(invoice);
                               }}
                             >
                               <Pencil size={17} />
@@ -387,11 +285,8 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
                         </div>
                       </TableCell>
 
-                      <TableCell>
-                        <strong className="customer-invoice-number">
-                          نقدي
-                        </strong>
-                      </TableCell>
+                      <TableCell>{money(invoice.paid)}</TableCell>
+                      <TableCell><strong>{money(Number(invoice.total || 0) - Number(invoice.paid || 0))}</strong></TableCell>
                     </TableRow>
 
                     {expanded && (
@@ -415,11 +310,6 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
                                 <TableBody>
                                   {(invoice.items || []).map(
                                     (item, itemIndex) => {
-                                      const itemKey = `${invoice.id}-${itemIndex}`;
-
-                                      const isEditingItem =
-                                        editingItem === itemKey;
-
                                       const quantity = Number(
                                         item.quantity ?? item.qty ?? 0,
                                       );
@@ -434,133 +324,24 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
                                           <TableCell>{itemIndex + 1}</TableCell>
 
                                           <TableCell>
-                                            {isEditingItem ? (
-                                              <MuiInput value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
-                                            ) : (
-                                              <>{item.name ?? item.product ?? item.productName ?? "—"}{Number(item.returnedQuantity || 0) > 0 && <small className="invoice-returned-label">مرتجع: {item.returnedQuantity} من {quantity}</small>}</>
-                                            )}
+                                            {item.name ?? item.product ?? item.productName ?? "—"}{Number(item.returnedQuantity || 0) > 0 && <small className="invoice-returned-label">مرتجع: {item.returnedQuantity} من {quantity}</small>}
                                           </TableCell>
 
-                                          <TableCell>
-                                            {isEditingItem ? (
-                                              <MuiInput
-                                                type="number"
-                                                min="0"
-                                                value={editForm.quantity}
-                                                onChange={(e) =>
-                                                  setEditForm({
-                                                    ...editForm,
-                                                    quantity: e.target.value,
-                                                  })
-                                                }
-                                              />
-                                            ) : (
-                                              quantity
-                                            )}
-                                          </TableCell>
+                                          <TableCell>{quantity}</TableCell>
 
-                                          <TableCell>
-                                            {isEditingItem ? (
-                                              <MuiInput
-                                                type="number"
-                                                min="0"
-                                                value={editForm.price}
-                                                readOnly
-                                                onChange={(e) =>
-                                                  setEditForm({
-                                                    ...editForm,
-                                                    price: e.target.value,
-                                                  })
-                                                }
-                                              />
-                                            ) : (
-                                              money(price)
-                                            )}
-                                          </TableCell>
+                                          <TableCell>{money(price)}</TableCell>
 
-                                          <TableCell>
-                                            {money(
-                                              isEditingItem
-                                                ? Number(
-                                                    editForm.quantity || 0,
-                                                  ) *
-                                                    Number(editForm.price || 0)
-                                                : (item.total ??
-                                                    quantity * price),
-                                            )}
-                                          </TableCell>
+                                          <TableCell>{money(item.total ?? quantity * price)}</TableCell>
 
                                           <TableCell>
                                             <div className="row-actions customer-invoice-item-actions">
-                                              {isEditingItem ? (
-                                                <>
-                                                  <Button
-                                                    type="button"
-                                                    className="btn-primary"
-                                                    onClick={() =>
-                                                      updateItem(
-                                                        invoice,
-                                                        itemIndex,
-                                                        {
-                                                          ...item,
-                                                          name: editForm.name,
-                                                          notes: editForm.notes,
-                                                          quantity: Number(
-                                                            editForm.quantity,
-                                                          ),
-                                                          qty: Number(
-                                                            editForm.quantity,
-                                                          ),
-                                                          price: Number(
-                                                            editForm.price,
-                                                          ),
-                                                          total:
-                                                            Number(
-                                                              editForm.quantity,
-                                                            ) *
-                                                            Number(
-                                                              editForm.price,
-                                                            ),
-                                                        },
-                                                      )
-                                                    }
-                                                  >
-                                                    <Save size={16} />
-                                                    حفظ
-                                                  </Button>
-
-                                                  <Button
-                                                    type="button"
-                                                    className="btn-secondary"
-                                                    onClick={() =>
-                                                      setEditingItem(null)
-                                                    }
-                                                  >
-                                                    <X size={16} />
-                                                    إلغاء
-                                                  </Button>
-                                                </>
-                                              ) : editable ? (
+                                              {editable ? (
                                                 <Button
                                                   type="button"
                                                   className="btn-secondary"
                                                   title="تعديل الصنف"
                                                   aria-label="تعديل الصنف"
-                                                  onClick={() => {
-                                                    setEditForm({
-                                                      name:
-                                                        item.name ??
-                                                        item.product ??
-                                                        item.productName ??
-                                                        "",
-                                                      quantity:
-                                                        String(quantity),
-                                                      price: String(price),
-                                                      notes: item.notes || "",
-                                                    });
-
-                                                    setEditingItem(itemKey);
-                                                  }}
+                                                  onClick={() => onEditInvoice?.(invoice)}
                                                 >
                                                   <Pencil size={16} />
                                                 </Button>
@@ -591,12 +372,10 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
                                             </div>
                                           </TableCell>
                                         </TableRow>
-                                        {(isEditingItem || item.notes) && (
+                                        {item.notes && (
                                           <TableRow className="note-table-row">
                                             <TableCell colSpan={6}>
-                                              {isEditingItem
-                                                ? <NoteField compact label={`ملاحظة الصنف: ${item.name ?? item.productName ?? ""}`} value={editForm.notes} onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })} />
-                                                : <><strong>ملاحظة الصنف:</strong> {item.notes}</>}
+                                              <strong>ملاحظة الصنف:</strong> {item.notes}
                                             </TableCell></TableRow>
                                     )}
                                     </Fragment>
@@ -626,7 +405,7 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
               {pageError && <TableRow><TableCell colSpan={8} className="error-message">{pageError}</TableCell></TableRow>}
               {!rows.length && !pageLoading && (
                 <TableRow>
-                  <TableCell colSpan={7} className="empty-state">
+                  <TableCell colSpan={8} className="empty-state">
                     لا توجد فواتير لهذا العميل.
                   </TableCell>
                 </TableRow>
@@ -636,14 +415,7 @@ export default function CustomerInvoices({ customer, invoiceSummary = null, paym
         </div>
 
         {pageLoading && <p className="muted" role="status">جارٍ تحميل فواتير العميل...</p>}
-        <InfiniteLoadMore hasMore={hasMore} onLoadMore={loadMore} loadedCount={visibleItems.length} totalCount={search ? totalRows : Number(invoiceSummary?.invoiceCount ?? totalRows)} />
-
-        <div className="table-summary customer-invoices-summary">
-          <div>
-            <span>الإجمالي</span>
-            <strong>{money(total)}</strong>
-          </div>
-        </div>
+        <InfiniteLoadMore hasMore={hasMore} onLoadMore={loadMore} loadedCount={visibleItems.length} totalCount={totalRows} />
       </section>
     </div>
   );

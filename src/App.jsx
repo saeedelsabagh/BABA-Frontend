@@ -40,6 +40,7 @@ import ExternalManufacturing from "./components/ExternalManufacturing.jsx";
 import ReturnsWaste from "./components/ReturnsWaste.jsx";
 import StockMovements from "./components/StockMovements.jsx";
 import { api } from "./api/baba.js";
+import { toInvoiceView } from "./api/invoices.js";
 import { createTransaction, updateTransaction, updateCustomerTransaction, listCustomerTransactions, createCustomerTransaction } from "./api/transactions.js";
 
 const nav = [
@@ -90,7 +91,11 @@ export default function App({ currentUser, onLogout }) {
     catch { return false; }
   });
   const [pricesCustomer, setPricesCustomer] = useState(null);
-  const [focusedInvoiceId, setFocusedInvoiceId] = useState(null);
+  const [invoiceToEdit, setInvoiceToEdit] = useState(null);
+  const [invoiceEditReturnPage, setInvoiceEditReturnPage] = useState("invoices");
+  useEffect(() => {
+    if (page !== "invoice-create" && page !== "retail-sales") setInvoiceToEdit(null);
+  }, [page]);
   const [mobileNav, setMobileNav] = useState(false);
 
   const [customerInvoiceSummary, setCustomerInvoiceSummary] = useState(null);
@@ -104,6 +109,7 @@ export default function App({ currentUser, onLogout }) {
   const [dashboardSummary, setDashboardSummary] = useState(null);
   const [invoicePaymentSummary, setInvoicePaymentSummary] = useState({});
   const [customerTransactions, setCustomerTransactions] = useState([]);
+  const [customerAccountEntries, setCustomerAccountEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const initialLoadStarted = useRef(false);
@@ -112,7 +118,7 @@ export default function App({ currentUser, onLogout }) {
     setLoading(true);
     setLoadError("");
     try {
-      const needsProducts = [ "warehouses", "stock-movements", "external-manufacturing", "returns-waste", "customer-prices", "prices", "retail-sales-invoices", "customer-invoices"].includes(page);
+      const needsProducts = [ "warehouses", "stock-movements", "external-manufacturing", "returns-waste", "customer-prices", "prices"].includes(page);
       const needsWarehouses = [ "warehouses", "stock-movements", "external-manufacturing", "returns-waste", "customer-prices", "prices"].includes(page);
       const needsStocks = [ "warehouses", "external-manufacturing", "returns-waste", "customer-prices", "prices"].includes(page);
       const needsCustomers = ["retail-sales", "returns-waste", "customer-prices", "prices", "invoice-create", "transactions"].includes(page);
@@ -190,7 +196,10 @@ export default function App({ currentUser, onLogout }) {
           if (["customer-detail", "customer-transactions"].includes(page)) {
             setCustomerTransactions(await listCustomerTransactions(refreshedCustomer.id));
           }
-          if (["customer-detail", "customer-invoices"].includes(page)) {
+          if (page === "customer-detail") {
+            setCustomerAccountEntries(await api.customers.ledger(refreshedCustomer.id));
+          }
+          if (page === "customer-detail") {
             setCustomerInvoiceSummary(await api.invoices.customerSummary(refreshedCustomer.id));
           }
         } else {
@@ -198,6 +207,7 @@ export default function App({ currentUser, onLogout }) {
           setSelectedCustomerId("");
           setPricesCustomer(null);
           setCustomerTransactions([]);
+          setCustomerAccountEntries([]);
           setCustomerInvoiceSummary(null);
         }
       }
@@ -264,19 +274,28 @@ export default function App({ currentUser, onLogout }) {
   };
 
   const openInvoiceEditor = async (invoice) => {
-    setFocusedInvoiceId(invoice.id);
     if (invoice.customerId) {
       try {
         const customer = customers.find((row) => String(row.id) === String(invoice.customerId))
           || await api.customers.get(invoice.customerId);
+        const fullInvoice = toInvoiceView(await api.invoices.get(invoice.id));
         setSelectedCustomer(customer);
         setSelectedCustomerId(String(customer.id));
-        setPage("customer-invoices");
+        setInvoiceToEdit(fullInvoice);
+        setInvoiceEditReturnPage(page);
+        setPage("invoice-create");
       } catch (error) {
-        alert(error.message || "تعذر فتح فواتير العميل");
+        alert(error.message || "تعذر فتح الفاتورة للتعديل");
       }
     } else {
-      setPage("retail-sales-invoices");
+      try {
+        const [saved, payments] = await Promise.all([api.invoices.get(invoice.id), api.invoices.paymentSummary()]);
+        setInvoiceToEdit({ ...toInvoiceView(saved), paid: Number(payments[saved.id] || 0) });
+        setInvoiceEditReturnPage(page);
+        setPage("retail-sales");
+      } catch (error) {
+        alert(error.message || "تعذر فتح الفاتورة للتعديل");
+      }
     }
   };
 
@@ -397,13 +416,22 @@ export default function App({ currentUser, onLogout }) {
 
       "retail-sales": (
         <RetailSales
-          onBack={() => setPage("retail-sales-invoices")}
+          initialInvoice={invoiceToEdit?.type === "SMALL_WHOLESALE" ? invoiceToEdit : null}
+          onBack={() => { if (invoiceToEdit) { setInvoiceToEdit(null); setPage(invoiceEditReturnPage); } else setPage("retail-sales-invoices"); }}
           products={products}
           warehouses={warehouses}
           customers={customers}
           customerPrices={customerPrices}
-          setProducts={setProducts}
-          onCompleteSale={completeRetailSale}
+          onCompleteSale={async (sale) => { if (invoiceToEdit) {
+            await api.invoices.update(invoiceToEdit.id, {
+              invoiceNumber: invoiceToEdit.invoiceNumber, direction: invoiceToEdit.direction,
+              type: invoiceToEdit.type, discount: sale.discount, notes: sale.notes || "",
+              items: sale.items.map((item) => ({ id: item.id, productId: item.productId,
+                warehouseId: item.warehouseId, quantity: item.quantity,
+                discount: item.discount, notes: item.notes || null })),
+            });
+            await refreshData(); setInvoiceToEdit(null); setPage(invoiceEditReturnPage);
+          } else await completeRetailSale(sale); }}
         />
       ),
 
@@ -411,19 +439,17 @@ export default function App({ currentUser, onLogout }) {
         <ProductsPage
           isAdmin={isAdmin}
           products={products}
-          setProducts={setProducts}
           warehouses={warehouses}
-          setWarehouses={setWarehouses} onRefresh={refreshData}
+          onRefresh={refreshData}
         />
       ),
       "stock-movements": <StockMovements products={products} warehouses={warehouses} onRefresh={refreshData} />,
       "retail-sales-invoices": (
-        <RetailSalesInvoices products={products} paymentSummary={invoicePaymentSummary} onRefresh={refreshData} onNavigate={(page) => setPage(page)} focusInvoiceId={focusedInvoiceId} onFocusHandled={() => setFocusedInvoiceId(null)} />
+        <RetailSalesInvoices paymentSummary={invoicePaymentSummary} onRefresh={refreshData} onNavigate={(page) => setPage(page)} onEditInvoice={openInvoiceEditor} />
       ),
       customers: (
         <Customers
           currentUser={currentUser}
-          customers={customers.filter((customer) => customer.category !== "SMALL_WHOLESALE" && customer.category !== "RETAIL")}
           setCustomers={setCustomers}
           onOpenCustomer={openCustomer} onRefresh={refreshData}
         />
@@ -434,6 +460,7 @@ export default function App({ currentUser, onLogout }) {
           customer={selectedCustomer}
           invoiceSummary={customerInvoiceSummary}
           transactions={customerTransactions}
+          accountEntries={customerAccountEntries}
           onBack={() => setPage("customers")}
           onOpenPrices={() => {
             setPricesCustomer(selectedCustomer);
@@ -459,10 +486,8 @@ export default function App({ currentUser, onLogout }) {
       "customer-invoices": (
         <CustomerInvoices
           customer={selectedCustomer}
-          invoiceSummary={customerInvoiceSummary}
-          paymentSummary={invoicePaymentSummary}
-          products={products} onRefresh={refreshData}
-          focusInvoiceId={focusedInvoiceId} onFocusHandled={() => setFocusedInvoiceId(null)}
+          onRefresh={refreshData}
+          onEditInvoice={openInvoiceEditor}
           onBack={() => setPage("customer-detail")}
         />
       ),
@@ -474,8 +499,6 @@ export default function App({ currentUser, onLogout }) {
           onBack={() => setPage("customer-detail")} onCreate={createCustomerTransaction} onUpdate={editCustomerTransaction} onDelete={removeTransaction} onRefresh={refreshData}
         />
       ),
-      products: <ProductsPage products={products} setProducts={setProducts} />,
-
       "external-manufacturing": <ExternalManufacturing products={products} warehouses={warehouses} onRefresh={refreshData} />,
 
       "returns-waste": <ReturnsWaste products={products} warehouses={warehouses} customers={customers} onRefresh={refreshData} />,
@@ -506,13 +529,11 @@ export default function App({ currentUser, onLogout }) {
       "invoice-create": (
         <InvoiceCreate
           customers={customers}
-          initialCustomerId={invoiceForCustomer ? selectedCustomer?.id : undefined}
-          returnToCustomer={invoiceForCustomer}
-          products={products}
-          prices={customerPrices}
-          warehouses={warehouses}
-          onCancel={() => { const returnToCustomer = invoiceForCustomer; setInvoiceForCustomer(false); setPage(returnToCustomer ? "customer-detail" : "invoices"); }}
-          onSave={(invoice) => addInvoice(invoice, invoiceForCustomer)}
+          initialCustomerId={invoiceToEdit?.customerId || (invoiceForCustomer ? selectedCustomer?.id : undefined)}
+          initialInvoice={invoiceToEdit}
+          returnToCustomer={invoiceToEdit ? invoiceEditReturnPage === "customer-invoices" : invoiceForCustomer}
+          onCancel={() => { if (invoiceToEdit) { setInvoiceToEdit(null); setPage(invoiceEditReturnPage); } else { const returnToCustomer = invoiceForCustomer; setInvoiceForCustomer(false); setPage(returnToCustomer ? "customer-detail" : "invoices"); } }}
+          onSave={async (invoice) => { if (invoiceToEdit) { await api.invoices.update(invoiceToEdit.id, invoice); await refreshData(); setInvoiceToEdit(null); setPage(invoiceEditReturnPage); } else await addInvoice(invoice, invoiceForCustomer); }}
         />
       ),
 

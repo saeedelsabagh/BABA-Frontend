@@ -11,14 +11,33 @@ const methodLabels = {
   POSTAL_TRANSFER: "\u0627\u0644\u0628\u0631\u064a\u062f \u0627\u0644\u0645\u0635\u0631\u064a",
 };
 
+export const transactionTypes = [
+  { value: "CUSTOMER_PAYMENT", label: "تحصيل من عميل", direction: "IN", needsCustomer: true },
+  { value: "SUPPLIER_PAYMENT", label: "سداد لتاجر", direction: "OUT", needsCustomer: true },
+  { value: "CUSTOMER_REFUND", label: "رد مبلغ لعميل", direction: "OUT", needsCustomer: true },
+  { value: "SUPPLIER_REFUND", label: "استرداد من تاجر", direction: "IN", needsCustomer: true },
+  { value: "CUSTOMER_ADVANCE", label: "عربون من عميل", direction: "IN", needsCustomer: true },
+  { value: "SUPPLIER_ADVANCE", label: "دفعة مقدمة لتاجر", direction: "OUT", needsCustomer: true },
+  { value: "INCOME", label: "استلام عام (قديم)", direction: "IN", needsCustomer: false },
+  { value: "EXPENSE", label: "صرف عام (قديم)", direction: "OUT", needsCustomer: false },
+];
+
+export const transactionTypeInfo = (value) => transactionTypes.find((item) => item.value === value)
+  || { value, label: value || "—", direction: "OUT", needsCustomer: false };
+
+export const currentLocalDateTime = () => {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
 export const toTransactionView = (transaction) => ({
   ...transaction,
   id: transaction.id,
   date: transaction.createdAt?.slice(0, 10) || "",
   customer: transaction.customerName || "",
-  type: transaction.type === "INCOME"
-    ? "\u0627\u0633\u062a\u0644\u0627\u0645"
-    : "\u0635\u0631\u0641",
+  type: transactionTypeInfo(transaction.type).label,
+  typeCode: transaction.type,
+  cashDirection: transactionTypeInfo(transaction.type).direction,
   method: methodLabels[transaction.paymentMethod]
     || transaction.paymentMethodDetails
     || "\u0645\u062d\u0641\u0638\u0629 \u0625\u0644\u0643\u062a\u0631\u0648\u0646\u064a\u0629 \u0623\u062e\u0631\u0649",

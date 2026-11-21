@@ -15,6 +15,8 @@ import {
 
 import { ArrowRight, Pencil, Trash2, Printer } from "lucide-react";
 import { printTransaction } from "../printTransaction.js";
+import { transactionTypes, currentLocalDateTime } from "../api/transactions.js";
+import InvoicePicker from "./InvoicePicker.jsx";
 import InfiniteLoadMore, { useInfiniteList } from "./InfiniteLoadMore.jsx";
 
 const money = (n) =>
@@ -33,9 +35,10 @@ export default function CustomerTransactions({
   const [saving, setSaving] = useState(false);
   const [receipt, setReceipt] = useState(null);
   const [editingTransaction, setEditingTransaction] = useState(null);
+  const [dateTouched, setDateTouched] = useState(false);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [form, setForm] = useState({ type: "INCOME", paymentMethod: "CASH", amount: "", reference: "", notes: "", paymentMethodDetails: "", createdAt: new Date().toISOString().slice(0, 10) });
+  const [form, setForm] = useState({ type: "CUSTOMER_PAYMENT", invoiceId: "", paymentMethod: "CASH", amount: "", reference: "", notes: "", paymentMethodDetails: "", createdAt: currentLocalDateTime() });
 
   const save = async (event) => {
     event.preventDefault();
@@ -44,20 +47,21 @@ export default function CustomerTransactions({
     try {
       const payload = {
         type: form.type,
-        invoiceId: editingTransaction?.invoiceId ?? null,
+        invoiceId: form.invoiceId ? Number(form.invoiceId) : null,
         paymentMethod: form.paymentMethod,
         paymentMethodDetails: form.paymentMethod === "OTHER" ? form.paymentMethodDetails.trim() : null,
         amount: Number(form.amount),
         reference: form.reference.trim() || null,
         notes: form.notes.trim() || null,
-        createdAt: form.createdAt ? `${form.createdAt}T00:00:00` : undefined,
+        createdAt: dateTouched && form.createdAt ? (form.createdAt.length === 16 ? `${form.createdAt}:00` : form.createdAt) : undefined,
       };
       if (editingTransaction) await onUpdate(customer.id, editingTransaction.id, payload, receipt);
       else await onCreate(customer.id, payload, receipt);
       await onRefresh?.();
       setEditingTransaction(null);
-      setForm({ type: "INCOME", paymentMethod: "CASH", amount: "", reference: "", notes: "", paymentMethodDetails: "", createdAt: new Date().toISOString().slice(0, 10) });
+      setForm({ type: "CUSTOMER_PAYMENT", invoiceId: "", paymentMethod: "CASH", amount: "", reference: "", notes: "", paymentMethodDetails: "", createdAt: currentLocalDateTime() });
       setReceipt(null);
+      setDateTouched(false);
       setShowForm(false);
     } catch (error) {
       alert(error.message || "تعذر حفظ المعاملة");
@@ -67,15 +71,17 @@ export default function CustomerTransactions({
   };
 
   const startEdit = (transaction) => {
+    setDateTouched(false);
     setEditingTransaction(transaction);
     setForm({
-      type: transaction.type === "استلام" ? "INCOME" : "EXPENSE",
+      type: transaction.typeCode,
+      invoiceId: String(transaction.invoiceId || ""),
       paymentMethod: transaction.paymentMethod || "OTHER",
       amount: String(transaction.amount || ""),
       reference: transaction.reference || "",
       notes: transaction.note || "",
       paymentMethodDetails: transaction.paymentMethodDetails || "",
-      createdAt: transaction.date || "",
+      createdAt: transaction.createdAt?.slice(0, 16) || currentLocalDateTime(),
     });
     setReceipt(null);
     setShowForm(true);
@@ -87,7 +93,7 @@ export default function CustomerTransactions({
     catch (error) { alert(error.message || "تعذر حذف المعاملة"); }
   };
   const rows = customer ? transactions.filter(
-    (transaction) => transaction.customer === customer.name
+    (transaction) => String(transaction.customerId) === String(customer.id)
       && (!fromDate || transaction.date >= fromDate)
       && (!toDate || transaction.date <= toDate),
   ) : [];
@@ -100,11 +106,11 @@ export default function CustomerTransactions({
   }
 
   const received = rows
-    .filter((transaction) => transaction.type === "استلام")
+    .filter((transaction) => transaction.cashDirection === "IN")
     .reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
 
   const spent = rows
-    .filter((transaction) => transaction.type === "صرف")
+    .filter((transaction) => transaction.cashDirection === "OUT")
     .reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
 
   const net = received - spent;
@@ -156,10 +162,14 @@ export default function CustomerTransactions({
       </div>
       {showForm && (
         <FormDialog title={editingTransaction ? "تعديل معاملة العميل" : "إضافة معاملة للعميل"} onClose={() => { setShowForm(false); setEditingTransaction(null); }} busy={saving}><form className="panel form-grid" onSubmit={save}>
-          <label>نوع الحركة<MuiSelect value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value })}><option value="INCOME">استلام</option><option value="EXPENSE">صرف</option></MuiSelect></label>
+          <label>سبب المعاملة<MuiSelect value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value })}>{transactionTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</MuiSelect></label>
+          <InvoicePicker customerId={customer.id} value={form.invoiceId} onSelect={(invoice) => setForm((current) => ({
+            ...current, invoiceId: invoice ? String(invoice.id) : "",
+            type: invoice ? invoice.direction === "PURCHASE" ? "SUPPLIER_PAYMENT" : "CUSTOMER_PAYMENT" : current.type,
+          }))} />
           <label>طريقة الدفع<MuiSelect value={form.paymentMethod} onChange={(event) => setForm({ ...form, paymentMethod: event.target.value })}><option value="CASH">نقدي</option><option value="VODAFONE_CASH">فودافون كاش</option><option value="ORANGE_CASH">أورنج كاش</option><option value="ETISALAT_CASH">اتصالات كاش</option><option value="WE_PAY">WE Pay</option><option value="INSTAPAY">إنستا باي</option><option value="POSTAL_TRANSFER">البريد المصري</option><option value="BANK_TRANSFER">تحويل بنكي</option><option value="OTHER">محفظة أخرى</option></MuiSelect></label>
           {form.paymentMethod === "OTHER" && <label>اسم المحفظة<MuiInput required value={form.paymentMethodDetails} onChange={(event) => setForm({ ...form, paymentMethodDetails: event.target.value })} /></label>}
-          <label>التاريخ<MuiInput type="date" required value={form.createdAt} onChange={(event) => setForm({ ...form, createdAt: event.target.value })} /></label>
+          <label>التاريخ والوقت<MuiInput type="datetime-local" required value={form.createdAt} onChange={(event) => { setDateTouched(true); setForm({ ...form, createdAt: event.target.value }); }} /><small className="muted">لو ما غيّرتش الوقت، هيتسجل وقت الحفظ تلقائيًا.</small></label>
           <label>المبلغ<MuiInput type="number" min="0.01" step="0.01" required value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} /></label>
           <label>رقم العملية<MuiInput value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} /></label>
           <div className="wide-field"><NoteField label="ملاحظات المعاملة" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} rows={3} /></div>
@@ -207,7 +217,7 @@ export default function CustomerTransactions({
                   <TableCell>
                     <span
                       className={`status ${
-                        transaction.type === "استلام"
+                        transaction.cashDirection === "IN"
                           ? "status-success"
                           : "status-danger"
                       }`}
@@ -219,7 +229,7 @@ export default function CustomerTransactions({
                   <TableCell>
                     <strong
                       className={
-                        transaction.type === "استلام"
+                        transaction.cashDirection === "IN"
                           ? "customer-transaction-received"
                           : "customer-transaction-spent"
                       }
@@ -278,7 +288,7 @@ export default function CustomerTransactions({
           </div>
 
           <div>
-            <span>الصافي</span>
+            <span>صافي حركة النقدية</span>
 
             <strong
               className={

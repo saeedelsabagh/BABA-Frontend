@@ -1,0 +1,34 @@
+import { useEffect, useState } from "react";
+import { api } from "../api/baba.js";
+import { MuiInput, MuiSelect } from "./MuiControls.jsx";
+
+export default function InvoicePicker({ customerId, value, onSelect }) {
+  const [keyword, setKeyword] = useState("");
+  const [options, setOptions] = useState([]);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!customerId) { setOptions([]); return; }
+    let active = true;
+    const timer = setTimeout(() => {
+      api.invoices.page({ customerId, status: "CONFIRMED", keyword, page: 0, size: 25 })
+        .then((result) => { if (active) { setOptions(result.content || []); setError(""); } })
+        .catch(() => { if (active) setError("تعذر تحميل الفواتير"); });
+    }, 200);
+    return () => { active = false; clearTimeout(timer); };
+  }, [customerId, keyword]);
+
+  return <>
+    <label>ابحث عن فاتورة للربط<MuiInput value={keyword} disabled={!customerId}
+      onChange={(event) => setKeyword(event.target.value)} placeholder="رقم الفاتورة" /></label>
+    <label>الفاتورة المرتبطة<MuiSelect value={String(value || "")} disabled={!customerId}
+      onChange={(event) => onSelect(options.find((invoice) => String(invoice.id) === event.target.value) || null)}>
+      <option value="">بدون فاتورة — دفعة على الحساب</option>
+      {value && !options.some((invoice) => String(invoice.id) === String(value))
+        && <option value={value}>فاتورة #{value}</option>}
+      {options.map((invoice) => <option key={invoice.id} value={invoice.id}>
+        {invoice.direction === "PURCHASE" ? "شراء" : "بيع"} · {invoice.invoiceNumber}
+      </option>)}
+    </MuiSelect>{error && <small className="error-message">{error}</small>}</label>
+  </>;
+}

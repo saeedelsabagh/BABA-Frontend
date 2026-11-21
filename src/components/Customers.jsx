@@ -14,37 +14,20 @@ import { useCallback, useState } from "react";
 import { Plus, Search, Pencil, Trash2, X, Tags } from "lucide-react";
 import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
 
-const money = (n) => `${Number(n || 0).toLocaleString("en-US")} ج.م`;
 
-export default function Customers({ customers, setCustomers, onOpenCustomer, onRefresh, currentUser }) {
+const emptyForm = { name: "", phone: "", address: "", bankName: "", bankAccountNumber: "", vodafoneCashNumber: "", orangeCashNumber: "", etisalatCashNumber: "", wePayNumber: "", instaPayAddress: "", otherWalletName: "", otherWalletNumber: "", category: "MEDIUM_WHOLESALE", adminOnly: false, hasFixedPrices: false };
+
+export default function Customers({ setCustomers, onOpenCustomer, onRefresh, currentUser }) {
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
-  const [hiddenCustomers, setHiddenCustomers] = useState(null);
-
-  const [form, setForm] = useState({
-    name: "",
-    phone: "",
-    address: "",
-    bankName: "",
-    bankAccountNumber: "",
-    vodafoneCashNumber: "",
-    orangeCashNumber: "",
-    etisalatCashNumber: "",
-    wePayNumber: "",
-    instaPayAddress: "",
-    otherWalletName: "",
-    otherWalletNumber: "",
-    category: "MEDIUM_WHOLESALE",
-    adminOnly: false, hasFixedPrices: false,
-  });
+  const [form, setForm] = useState(emptyForm);
 
   const fetchCustomerPage = useCallback((page, size) => api.customers.page({
-    page, size, keyword: search.trim(), wholesaleOnly: true,
-  }), [search]);
+    page, size, keyword: search.trim(), wholesaleOnly: true, includeHidden: currentUser?.role === "ADMIN",
+  }), [search, currentUser?.role]);
   const { items: visibleItems, totalCount, hasMore, loading: pageLoading, error: pageError, loadMore, reload } =
-    useBackendInfiniteList(fetchCustomerPage, search);
-  const filtered = visibleItems;
+    useBackendInfiniteList(fetchCustomerPage, `${search}|${currentUser?.role}`);
 
   const add = async (e) => {
     e.preventDefault();
@@ -76,9 +59,9 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
       await onRefresh?.();
       await reload();
       setEditingCustomer(null);
-      setForm({ name: "", phone: "", address: "", bankName: "", bankAccountNumber: "", vodafoneCashNumber: "", orangeCashNumber: "", etisalatCashNumber: "", wePayNumber: "", instaPayAddress: "", otherWalletName: "", otherWalletNumber: "", category: "MEDIUM_WHOLESALE", adminOnly: false, hasFixedPrices: false });
+      setForm(emptyForm);
       setShowForm(false);
-      if (saved.category === "BIG_WHOLESALE") {
+      if (!editingCustomer && saved.category === "BIG_WHOLESALE") {
         await onOpenCustomer(saved, "prices");
       }
     } catch (error) {
@@ -111,7 +94,7 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
   const cancelForm = () => {
     setEditingCustomer(null);
     setShowForm(false);
-    setForm({ name: "", phone: "", address: "", bankName: "", bankAccountNumber: "", vodafoneCashNumber: "", orangeCashNumber: "", etisalatCashNumber: "", wePayNumber: "", instaPayAddress: "", otherWalletName: "", otherWalletNumber: "", category: "MEDIUM_WHOLESALE", adminOnly: false, hasFixedPrices: false });
+    setForm(emptyForm);
   };
 
   const remove = async (id) => {
@@ -121,35 +104,24 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
       setCustomers((prev) => prev.filter((customer) => customer.id !== id));
       await onRefresh?.();
       await reload();
-      if (hiddenCustomers !== null) setHiddenCustomers(await api.customers.hidden());
     } catch (error) {
       alert(error.message || "تعذر حذف العميل. حاول مرة أخرى.");
     }
   };
-  const toggleHidden = async () => {
-    if (hiddenCustomers !== null) return setHiddenCustomers(null);
-    try { setHiddenCustomers(await api.customers.hidden()); }
-    catch (error) { alert(error.message || "تعذر تحميل العملاء المخفيين."); }
-  };
   const restoreCustomer = async (id) => {
     try {
       await api.customers.restore(id);
-      setHiddenCustomers(await api.customers.hidden());
       await reload();
       await onRefresh?.();
     } catch (error) { alert(error.message || "تعذر استرجاع العميل."); }
   };
-  const totalBalance = filtered.reduce(
-    (sum, customer) => sum + Number(customer.balance || 0),
-    0,
-  );
 
   return (
     <div className="page-stack customers-page">
       <div className="page-heading customers-heading">
         <div>
           <p className="eyebrow">إدارة العملاء</p>
-          <h1>العملاء</h1>
+          <h1>العملاء والتجار</h1>
           <p className="muted">عرض بيانات العملاء وأرصدتهم وأسعارهم المخصصة.</p>
         </div>
 
@@ -162,19 +134,6 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
           {showForm ? (editingCustomer ? "إلغاء التعديل" : "إلغاء الإضافة") : "إضافة عميل جديد"}
         </Button>
       </div>
-
-      {currentUser?.role === "ADMIN" && <section className="panel">
-        <Button type="button" className="btn-secondary" onClick={toggleHidden}>
-          {hiddenCustomers === null ? "عرض العملاء المخفيين" : "إخفاء قائمة العملاء المخفيين"}
-        </Button>
-        {hiddenCustomers !== null && <div className="page-stack">
-          {hiddenCustomers.length === 0 ? <p className="muted">لا يوجد عملاء مخفيون.</p>
-            : hiddenCustomers.map((customer) => <div key={customer.id} className="row-actions">
-              <span>{customer.name}</span>
-              <Button type="button" className="btn-secondary" onClick={() => restoreCustomer(customer.id)}>استرجاع</Button>
-            </div>)}
-        </div>}
-      </section>}
 
       {showForm && (
         <FormDialog title={editingCustomer ? "تعديل بيانات العميل" : "إضافة عميل جديد"} onClose={cancelForm}><form className="panel form-grid customers-form" onSubmit={add}>
@@ -316,13 +275,12 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
                 <TableCell>اسم العميل</TableCell>
                 <TableCell>نوع العميل</TableCell>
                 <TableCell>رقم الهاتف</TableCell>
-                <TableCell>رصيد الحساب المسجل</TableCell>
                 <TableCell>الإجراءات</TableCell>
               </TableRow>
             </TableHead>
 
             <TableBody>
-              {pageError && <TableRow><TableCell colSpan={6} className="error-message">{pageError}</TableCell></TableRow>}
+              {pageError && <TableRow><TableCell colSpan={5} className="error-message">{pageError}</TableCell></TableRow>}
               {visibleItems.map((customer, index) => (
                 <TableRow key={customer.id} hover onClick={() => onOpenCustomer(customer)} sx={{ cursor: "pointer" }}>
                   <TableCell>{index + 1}</TableCell>
@@ -330,6 +288,7 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
                   <TableCell>
                     <strong className="customer-name">{customer.name}</strong>
                     {currentUser?.role === "ADMIN" && customer.adminOnly && <small className="customer-private-badge">خاص بالأدمن</small>}
+                    {customer.visible === false && <small className="customer-private-badge">مخفي</small>}
                   </TableCell>
 
                   <TableCell>
@@ -337,12 +296,6 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
                   </TableCell>
                   <TableCell dir="ltr" className="customer-phone">
                     {customer.phone || "—"}
-                  </TableCell>
-
-                  <TableCell>
-                    <strong className="customer-balance">
-                      {money(customer.balance)}
-                    </strong>
                   </TableCell>
 
                   <TableCell>
@@ -369,7 +322,9 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
                         </Button>
                       )}
 
-                      {currentUser?.role === "ADMIN" && <Button
+                      {currentUser?.role === "ADMIN" && (customer.visible === false ? <Button
+                        type="button" className="btn-secondary" onClick={(event) => { event.stopPropagation(); restoreCustomer(customer.id); }}
+                      >استرجاع</Button> : <Button
                         type="button"
                         className="small-icon danger-icon"
                         title="إخفاء العميل"
@@ -377,15 +332,15 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
                         onClick={(event) => { event.stopPropagation(); remove(customer.id); }}
                       >
                         <Trash2 size={19} />
-                      </Button>}
+                      </Button>)}
                     </div>
                   </TableCell>
                 </TableRow>
               ))}
 
-              {filtered.length === 0 && !pageLoading && (
+              {visibleItems.length === 0 && !pageLoading && (
                 <TableRow>
-                  <TableCell colSpan={6} className="empty-state">
+                  <TableCell colSpan={5} className="empty-state">
                     مفيش عملاء مطابقين للبحث.
                   </TableCell>
                 </TableRow>
@@ -397,12 +352,6 @@ export default function Customers({ customers, setCustomers, onOpenCustomer, onR
         {pageLoading && <p className="muted" role="status">جارٍ تحميل العملاء...</p>}
         <InfiniteLoadMore hasMore={hasMore} onLoadMore={loadMore} loadedCount={visibleItems.length} totalCount={totalCount} />
 
-        <div className="table-summary customers-summary">
-          <div>
-            <span>إجمالي المتبقي للعملاء المحمّلين</span>
-            <strong>{money(totalBalance)}</strong>
-          </div>
-        </div>
       </section>
     </div>
   );
