@@ -86,18 +86,26 @@ export default function Dashboard({
     (sum, invoice) => sum + Number(invoice.paid || 0),
     0,
   );
+  const totalReceived = summary ? Number(summary.totalReceived || 0) : transactions.reduce(
+    (sum, transaction) => sum + (transaction.cashDirection === "IN" ? Number(transaction.amount || 0) : 0), 0,
+  );
+  const totalDisbursed = summary ? Number(summary.totalDisbursed || 0) : transactions.reduce(
+    (sum, transaction) => sum + (transaction.cashDirection === "OUT" ? Number(transaction.amount || 0) : 0), 0,
+  );
+  const cashDifference = summary ? Number(summary.cashDifference ?? totalReceived - totalDisbursed)
+    : totalReceived - totalDisbursed;
 
   const totalReturns = summary ? Number(summary.totalReturns || 0) : returnsWaste
     .filter((operation) => operation.type === "RETURN")
     .reduce((sum, operation) => sum + Number(operation.totalValue || 0), 0);
-  const outstanding = Math.max(totalSales - totalPaid - totalReturns, 0);
+  const outstanding = summary ? Number(summary.outstanding || 0) : Math.max(totalSales - totalPaid - totalReturns, 0);
   const totalStockLoss = summary ? Number(summary.totalStockLoss || 0) : returnsWaste
     .filter((operation) => operation.type === "WASTE")
     .reduce((sum, operation) => sum + Number(operation.totalValue || 0), 0);
 
   const collectionData = [
-    { name: "المحصّل", value: totalPaid },
-    { name: "المتبقي", value: outstanding },
+    { name: "المقبوضات", value: totalReceived },
+    { name: "المدفوعات", value: totalDisbursed },
   ];
 
   // تجميع المبيعات الفعلية حسب الشهر من الفواتير
@@ -158,10 +166,22 @@ export default function Dashboard({
       className: "dashboard-stat-discounts",
     },
     {
-      label: "إجمالي التحصيل",
-      value: money(totalPaid),
+      label: "إجمالي المقبوضات",
+      value: money(totalReceived),
       Icon: ReceiptText,
       className: "dashboard-stat-paid",
+    },
+    {
+      label: "إجمالي المدفوعات",
+      value: money(totalDisbursed),
+      Icon: ReceiptText,
+      className: "dashboard-stat-paid",
+    },
+    {
+      label: "الفرق بين المقبوضات والمدفوعات",
+      value: money(cashDifference),
+      Icon: ReceiptText,
+      className: "dashboard-stat-remaining",
     },
     {
       label: "المتبقي للتحصيل",
@@ -345,14 +365,14 @@ export default function Dashboard({
         <section className="panel dashboard-collection-panel">
           <div className="panel-heading dashboard-panel-heading">
             <div>
-              <h2>حالة التحصيل</h2>
-              <p className="muted">المبيعات والمدفوع والمتبقي.</p>
+              <h2>حركة النقدية</h2>
+              <p className="muted">المبالغ المستلمة والمدفوعة المسجلة في المعاملات.</p>
             </div>
           </div>
 
           <div className="chart-wrap dashboard-pie-wrap">
             <ResponsiveContainer width="100%" height="100%">
-              <PieChart key={`${totalSales}-${totalPaid}-${outstanding}`}>
+              <PieChart key={`${totalReceived}-${totalDisbursed}`}>
                 <Pie
                   data={collectionData}
                   dataKey="value"
