@@ -7215,3 +7215,18 @@ html[data-theme="dark"] .app-form-dialog-body { background: var(--surface); }
   html[data-theme="dark"] body,
   html[data-theme="dark"] :is(.panel, .stat-card, .dashboard-stat, .warehouse-card) { background: #fff !important; color: #111 !important; }
 }
+
+/* Give invoice rows enough room and keep compact numeric columns compact. */
+.invoice-create-workspace { grid-template-columns: minmax(230px, .55fr) minmax(0, 1.45fr) !important; }
+.invoice-create-page .invoice-create-table .MuiTableCell-root { padding: 10px 5px !important; font-size: 14px !important; }
+.invoice-create-table .MuiTableCell-root:nth-child(1) { width: 5% !important; }
+.invoice-create-table .MuiTableCell-root:nth-child(2) { width: 25% !important; }
+.invoice-create-table .MuiTableCell-root:nth-child(3) { width: 19% !important; }
+.invoice-create-table .MuiTableCell-root:nth-child(4) { width: 11% !important; }
+.invoice-create-table .MuiTableCell-root:nth-child(5) { width: 17% !important; }
+.invoice-create-table .MuiTableCell-root:nth-child(6) { width: 18% !important; }
+.invoice-create-table .MuiTableCell-root:nth-child(7) { width: 5% !important; }
+.invoice-create-table-scroll { overflow-x: auto !important; }
+@media (max-width: 1150px) {
+  .invoice-create-workspace { grid-template-columns: minmax(0, 1fr) !important; }
+}

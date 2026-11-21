@@ -11,7 +11,7 @@ import {
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { api } from "../api/baba.js";
 import { printInvoice } from "../printInvoice.js";
-import InfiniteLoadMore, { useBackendInfiniteList, useInfiniteList } from "./InfiniteLoadMore.jsx";
+import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
 import { toInvoiceView } from "../api/invoices.js";
 import { transactionTypeInfo } from "../api/transactions.js";
 import {
@@ -40,7 +40,7 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
     if (!customer?.id) return;
     setLedgerLoading(true);
     try {
-      setLedger((await api.customers.ledger(customer.id)).reverse());
+      setLedger(await api.customers.ledger(customer.id));
       setLedgerError("");
     } catch (error) {
       setLedger([]);
@@ -48,8 +48,11 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
     } finally { setLedgerLoading(false); }
   }, [customer?.id]);
   useEffect(() => { reloadLedger(); }, [reloadLedger]);
-  const { visibleItems: ledgerRows, hasMore: moreLedger, loadMore: loadMoreLedger } =
-    useInfiniteList(ledger, String(customer?.id || ""));
+  const [ledgerLimit, setLedgerLimit] = useState(20);
+  useEffect(() => setLedgerLimit(20), [customer?.id]);
+  const ledgerRows = ledger.slice(Math.max(0, ledger.length - ledgerLimit));
+  const moreLedger = ledgerRows.length < ledger.length;
+  const loadMoreLedger = () => setLedgerLimit((count) => count + 20);
 
   const fetchPage = useCallback(async (page, size) => {
     if (!customer?.id) return { content: [], totalElements: 0, hasNext: false };
@@ -120,8 +123,8 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
 
       <section className="panel customer-ledger-panel">
         <div className="panel-heading"><div><h2>سجل الفواتير والمعاملات</h2>
-          <p className="muted">الأحدث أولًا؛ البيع يزيد حقك، والشراء يزيد حق التاجر، والدفعات تُخصم من الصافي. المعاملات القديمة بلا وقت دقيق تظهر عند منتصف الليل.</p></div>
-          {!ledgerError && <strong>{Number(ledger[0]?.balance || 0) < 0 ? "عليك له" : "لك عنده"}: {money(Math.abs(Number(ledger[0]?.balance || 0)))}</strong>}</div>
+          <p className="muted">من الأقدم للأحدث؛ البيع يزيد حقك، والشراء يزيد حقه، وكل دفعة تظهر في وقتها وتغيّر الصافي.</p></div>
+          {!ledgerError && <strong>{Number(ledger.at(-1)?.balance || 0) < 0 ? "عليك له" : "لك عنده"}: {money(Math.abs(Number(ledger.at(-1)?.balance || 0)))}</strong>}</div>
         {ledgerError && <p className="error-message" role="alert">{ledgerError}</p>}
         {ledgerLoading && <p className="muted" role="status">جارٍ تحميل سجل الحساب...</p>}
         {!ledgerLoading && !ledgerError && <>
@@ -136,11 +139,12 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
               <TableCell>{paymentLabels[entry.paymentMethod] || "—"}</TableCell>
               <TableCell>{Number(entry.debit) > 0 ? money(entry.debit) : "—"}</TableCell>
               <TableCell>{Number(entry.credit) > 0 ? money(entry.credit) : "—"}</TableCell>
-              <TableCell><strong>{money(entry.balance)}</strong></TableCell>
+              <TableCell><strong>{Number(entry.balance) < 0 ? "علينا له: " : "لنا عنده: "}{money(Math.abs(Number(entry.balance || 0)))}</strong></TableCell>
             </TableRow>)}
             {!ledger.length && <TableRow><TableCell colSpan={7} className="empty-state">لا توجد حركات مسجلة.</TableCell></TableRow>}
           </TableBody></Table></div>
           <InfiniteLoadMore hasMore={moreLedger} onLoadMore={loadMoreLedger} loadedCount={ledgerRows.length} totalCount={ledger.length} />
+          <div className="table-summary"><strong>الصافي المتبقي: {Number(ledger.at(-1)?.balance || 0) < 0 ? "علينا له" : "لنا عنده"} {money(Math.abs(Number(ledger.at(-1)?.balance || 0)))}</strong></div>
         </>}
       </section>
 

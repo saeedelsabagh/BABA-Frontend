@@ -2,7 +2,7 @@ import FormDialog from "./FormDialog.jsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, ClipboardList, Pencil, Plus, Printer, RefreshCw, Search, Trash2 } from "lucide-react";
 import { api } from "../api/baba.js";
-import { printStockMovementsReport } from "../printStockMovements.js";
+import { movementNoteArabic, printStockMovementsReport } from "../printStockMovements.js";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const dateValue = (value) => value ? String(value).slice(0, 10) : "";
@@ -213,7 +213,7 @@ export default function StockMovements({ products = [], warehouses = [], onRefre
             <td>{(page - 1) * pageSize + index + 1}</td><td>{formatDate(row.createdAt)}</td>
             <td><span className={`movement-badge movement-${movementKind(row).toLowerCase()}`}>{movementKind(row) === "RETURN" ? "مرتجع" : row.type === "IN" ? "إضافة" : row.type === "OUT" ? "صرف" : "تسوية"}</span>{row.invoiceItemId != null && <small className="movement-source">من فاتورة</small>}{movementKind(row) === "RETURN" && <small className="movement-source">من عملية مرتجع</small>}</td>
             <td><strong>{row.productName || products.find((p) => String(p.id) === String(row.productId))?.name || "صنف محذوف"}</strong></td><td>{row.warehouseName || warehouses.find((w) => String(w.id) === String(row.warehouseId))?.name || "مخزن محذوف"}</td>
-            <td className={`movement-quantity movement-quantity-${String(row.type).toLowerCase()}`}>{row.type === "IN" ? "+" : row.type === "OUT" ? "−" : "±"}{number(row.quantity).toLocaleString("en-US")}</td><td className="movement-notes">{row.notes || "—"}</td>
+            <td className={`movement-quantity movement-quantity-${String(row.type).toLowerCase()}`}>{row.type === "IN" ? "+" : row.type === "OUT" ? "−" : "±"}{number(row.quantity).toLocaleString("en-US")}</td><td className="movement-notes">{movementNoteArabic(row.notes) || "—"}</td>
             <td className="stock-movement-row-actions">{isProtected(row) ? <span className="movement-managed">حركة مرتبطة بالنظام</span> : <><button type="button" title="تعديل الحركة" onClick={() => openEdit(row)}><Pencil size={17} /></button><button type="button" className="movement-delete" title="حذف الحركة" onClick={() => deleteMovement(row)}><Trash2 size={17} /></button></>}</td>
           </tr>) : <tr><td colSpan="8" className="empty-state">لا توجد حركات مطابقة للفلاتر.</td></tr>}</tbody>
         </table></div>

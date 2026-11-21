@@ -15,8 +15,7 @@ import {
 
 import { ArrowRight, Pencil, Trash2, Printer } from "lucide-react";
 import { printTransaction } from "../printTransaction.js";
-import { transactionTypes, currentLocalDateTime } from "../api/transactions.js";
-import InvoicePicker from "./InvoicePicker.jsx";
+import { currentLocalDateTime } from "../api/transactions.js";
 import InfiniteLoadMore, { useInfiniteList } from "./InfiniteLoadMore.jsx";
 
 const money = (n) =>
@@ -162,11 +161,7 @@ export default function CustomerTransactions({
       </div>
       {showForm && (
         <FormDialog title={editingTransaction ? "تعديل معاملة العميل" : "إضافة معاملة للعميل"} onClose={() => { setShowForm(false); setEditingTransaction(null); }} busy={saving}><form className="panel form-grid" onSubmit={save}>
-          <label>سبب المعاملة<MuiSelect value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value })}>{transactionTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}</MuiSelect></label>
-          <InvoicePicker customerId={customer.id} value={form.invoiceId} onSelect={(invoice) => setForm((current) => ({
-            ...current, invoiceId: invoice ? String(invoice.id) : "",
-            type: invoice ? invoice.direction === "PURCHASE" ? "SUPPLIER_PAYMENT" : "CUSTOMER_PAYMENT" : current.type,
-          }))} />
+          <label>حركة المبلغ<MuiSelect value={["EXPENSE", "SUPPLIER_PAYMENT", "CUSTOMER_REFUND", "SUPPLIER_ADVANCE"].includes(form.type) ? "OUT" : "IN"} onChange={(event) => setForm({ ...form, type: event.target.value === "OUT" ? "SUPPLIER_PAYMENT" : "CUSTOMER_PAYMENT" })}><option value="IN">استلمنا منه</option><option value="OUT">دفعنا له</option></MuiSelect></label>
           <label>طريقة الدفع<MuiSelect value={form.paymentMethod} onChange={(event) => setForm({ ...form, paymentMethod: event.target.value })}><option value="CASH">نقدي</option><option value="VODAFONE_CASH">فودافون كاش</option><option value="ORANGE_CASH">أورنج كاش</option><option value="ETISALAT_CASH">اتصالات كاش</option><option value="WE_PAY">WE Pay</option><option value="INSTAPAY">إنستا باي</option><option value="POSTAL_TRANSFER">البريد المصري</option><option value="BANK_TRANSFER">تحويل بنكي</option><option value="OTHER">محفظة أخرى</option></MuiSelect></label>
           {form.paymentMethod === "OTHER" && <label>اسم المحفظة<MuiInput required value={form.paymentMethodDetails} onChange={(event) => setForm({ ...form, paymentMethodDetails: event.target.value })} /></label>}
           <label>التاريخ والوقت<MuiInput type="datetime-local" required value={form.createdAt} onChange={(event) => { setDateTouched(true); setForm({ ...form, createdAt: event.target.value }); }} /><small className="muted">لو ما غيّرتش الوقت، هيتسجل وقت الحفظ تلقائيًا.</small></label>

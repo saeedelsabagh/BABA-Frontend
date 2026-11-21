@@ -15,6 +15,23 @@ const movementLabel = (row) => {
   return { IN: "إضافة", OUT: "صرف", ADJUSTMENT: "تسوية" }[row.type] || "حركة مخزون";
 };
 
+export const movementNoteArabic = (value) => {
+  const note = String(value || "");
+  const fixed = {
+    "Initial stock added to warehouse": "إضافة رصيد أولي للمخزن",
+    "Manual warehouse stock adjustment": "تعديل يدوي لكمية المخزن",
+  };
+  if (fixed[note]) return fixed[note];
+  const prefixes = [
+    ["Stock correction for edited invoice ", "تصحيح مخزون لفاتورة معدلة "],
+    ["Cancellation of invoice ", "إلغاء الفاتورة "],
+    ["Edited invoice ", "تعديل الفاتورة "],
+    ["Invoice ", "فاتورة "],
+  ];
+  const prefix = prefixes.find(([english]) => note.startsWith(english));
+  return prefix ? prefix[1] + note.slice(prefix[0].length) : note;
+};
+
 export function buildStockMovementsPrintHtml({ rows, filters, printedAt = new Date() }) {
   const entries = Array.isArray(rows) ? rows : [];
   const details = [
@@ -40,7 +57,7 @@ export function buildStockMovementsPrintHtml({ rows, filters, printedAt = new Da
         '</td><td>' + escapeHtml(row.warehouseName || "مخزن محذوف") +
         '</td><td>' + (Number.isFinite(quantity) ? quantity.toLocaleString("ar-EG") : "—") +
         '</td><td>' + escapeHtml(source) +
-        '</td><td class="notes">' + escapeHtml(row.notes || "—") + '</td></tr>';
+        '</td><td class="notes">' + escapeHtml(movementNoteArabic(row.notes) || "—") + '</td></tr>';
     }).join("")
     : '<tr><td colspan="8" class="empty">لا توجد حركات مطابقة للفلاتر.</td></tr>';
   const added = entries.filter((row) => row.type === "IN").length;

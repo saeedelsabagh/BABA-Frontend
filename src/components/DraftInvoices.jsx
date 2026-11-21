@@ -21,7 +21,7 @@ export default function DraftInvoices({ paymentSummary = {}, onConfirm, onCancel
   const [expandedId, setExpandedId] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const fetchPage = useCallback(async (page, size) => {
-    const response = await api.invoices.page({ page, size, keyword: search.trim(), status: "DRAFT", excludeRetailSales: true });
+    const response = await api.invoices.page({ page, size, keyword: search.trim(), status: "DRAFT", direction: "SALE", excludeRetailSales: true });
     return { ...response, content: (response.content || []).map((invoice) => toInvoiceView(invoice, paymentSummaryRef.current)) };
   }, [search]);
   const { items: visibleItems, totalCount: draftsCount, hasMore, loading: pageLoading, error: pageError, loadMore, reload } =

@@ -78,11 +78,11 @@ export default function App({ currentUser, onLogout }) {
   const [page, updatePage] = useState(() => {
     const saved = readSavedPage();
     if (saved === "backup-management" && !backupManagementEnabled) return isAdmin ? "dashboard" : "customers";
-    return !isAdmin && ["dashboard", "registration-codes", "user-management", "backup-management"].includes(saved) ? "customers" : saved;
+    return !isAdmin && ["dashboard", "stock-movements", "registration-codes", "user-management", "backup-management"].includes(saved) ? "customers" : saved;
   });
   const setPage = (nextPage) => {
     updatePage(!backupManagementEnabled && nextPage === "backup-management" ? "dashboard"
-      : !isAdmin && ["dashboard", "registration-codes", "user-management", "backup-management"].includes(nextPage) ? "customers" : nextPage);
+      : !isAdmin && ["dashboard", "stock-movements", "registration-codes", "user-management", "backup-management"].includes(nextPage) ? "customers" : nextPage);
   };
   const [selectedCustomer, setSelectedCustomer] = useState(null);
   const [selectedCustomerId, setSelectedCustomerId] = useState(readSavedCustomerId);
@@ -301,7 +301,8 @@ export default function App({ currentUser, onLogout }) {
 
   const addInvoice = async (invoice, keepCustomerContext = false) => {
     await api.invoices.create(invoice);
-    if (keepCustomerContext && selectedCustomerId) setPage("customer-invoices");
+    if (invoice.direction === "PURCHASE") setPage("all-invoices");
+    else if (keepCustomerContext && selectedCustomerId) setPage("customer-invoices");
     else setPage("draft-invoices");
     setInvoiceForCustomer(false);
   };
@@ -395,7 +396,7 @@ export default function App({ currentUser, onLogout }) {
 
   const visibleNav = (insideCustomer
     ? customerNav.filter(([, key]) => key !== "customer-prices" || selectedCustomer?.category === "BIG_WHOLESALE")
-    : nav).filter(([, key]) => isAdmin || key !== "dashboard");
+    : nav).filter(([, key]) => isAdmin || !["dashboard", "stock-movements"].includes(key));
 
   const content = {
       "user-management": currentUser?.role === "ADMIN" ? <UserManagement currentUser={currentUser} /> : null,
