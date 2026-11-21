@@ -320,7 +320,7 @@ export default function App({ currentUser, onLogout }) {
     if (sale.direction === "PURCHASE") {
       const invoice = await api.invoices.create({
         invoiceNumber: `PUR-${Date.now()}`,
-        type: "BIG_WHOLESALE",
+        type: customers.find((row) => row.id === sale.purchaseCustomerId)?.category || "BIG_WHOLESALE",
         direction: "PURCHASE",
         customerId: sale.purchaseCustomerId,
         discount: sale.discount,
@@ -421,7 +421,6 @@ export default function App({ currentUser, onLogout }) {
           products={products}
           warehouses={warehouses}
           customers={customers}
-          customerPrices={customerPrices}
           onCompleteSale={async (sale) => { if (invoiceToEdit) {
             await api.invoices.update(invoiceToEdit.id, {
               invoiceNumber: invoiceToEdit.invoiceNumber, direction: invoiceToEdit.direction,

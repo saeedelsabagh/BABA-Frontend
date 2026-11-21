@@ -34,11 +34,8 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
     () => customers.filter((customer) => ["BIG_WHOLESALE", "MEDIUM_WHOLESALE"].includes(customer.category)),
     [customers],
   );
-  const fixedPriceCustomers = useMemo(
-    () => customers.filter((customer) => customer.category === "BIG_WHOLESALE" && customer.hasFixedPrices),
-    [customers],
-  );
   const selectedCustomer = customers.find((customer) => String(customer.id) === String(customerId));
+  const selectedPurchaseCustomer = customers.find((customer) => String(customer.id) === String(purchaseCustomerId));
   const invoiceType = initialInvoice?.type || selectedCustomer?.category || "MEDIUM_WHOLESALE";
   const remoteProducts = useInvoiceProductSearch({ keyword: productKeyword, invoiceType, direction, customerId: direction === "PURCHASE" ? purchaseCustomerId : customerId });
   useEffect(() => {
@@ -115,7 +112,7 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
         invoiceNumber: initialInvoice?.invoiceNumber || `${direction === "SALE" ? "INV" : "PUR"}-${Date.now()}`,
         ...(initialInvoice?.createdAt ? { createdAt: initialInvoice.createdAt } : {}),
         customerId: direction === "SALE" ? Number(customerId) : Number(purchaseCustomerId),
-        type: direction === "SALE" ? invoiceType : "BIG_WHOLESALE",
+        type: direction === "SALE" ? invoiceType : (selectedPurchaseCustomer?.category || initialInvoice?.type),
         direction,
         discount,
         notes: initialInvoice ? notes.trim() : notes.trim() || null,
@@ -186,11 +183,11 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
             <MuiInput
               value={purchaseCustomerName}
               disabled={Boolean(initialInvoice)}
-              list="purchase-fixed-price-customers"
+              list="purchase-customers"
               placeholder="اكتب اسم العميل واختره"
               onChange={(event) => {
                 const value = event.target.value;
-                const match = fixedPriceCustomers.find((customer) => customer.name.trim().toLocaleLowerCase("ar-EG") === value.trim().toLocaleLowerCase("ar-EG"));
+                const match = customers.find((customer) => customer.name.trim().toLocaleLowerCase("ar-EG") === value.trim().toLocaleLowerCase("ar-EG"));
                 searchSequence.current += 1;
                 setPurchaseCustomerName(value);
                 setPurchaseCustomerId(match ? String(match.id) : "");
@@ -201,8 +198,8 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
               }}
               required
             />
-            <datalist id="purchase-fixed-price-customers">
-              {fixedPriceCustomers.map((customer) => <option key={customer.id} value={customer.name} />)}
+            <datalist id="purchase-customers">
+              {customers.map((customer) => <option key={customer.id} value={customer.name} />)}
             </datalist>
           </label>}
           <label>
@@ -213,7 +210,7 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
 
         <div className="invoice-create-workspace invoice-editor-workspace">
           <section className="panel invoice-create-products-panel invoice-editor-products">
-            <div className="panel-heading"><div><h2>اختيار الأصناف</h2><p className="muted">ابحث عن الصنف واختر المخزن. {direction === "PURCHASE" ? `السعر الثابت المسجل لدى ${purchaseCustomerName || "العميل"} هو المستخدم.` : "البيع يخصم الكمية من المخزون."}</p></div></div>
+            <div className="panel-heading"><div><h2>اختيار الأصناف</h2><p className="muted">ابحث عن الصنف واختر المخزن. {direction === "PURCHASE" ? "يُستخدم سعر الشخص المحدد إن وُجد، وإلا سعر الشراء المسجل للصنف." : "البيع يخصم الكمية من المخزون."}</p></div></div>
             <div className="invoice-create-search-wrap">
               <label className="invoice-create-search" htmlFor="invoice-product-search">
                 <Search size={19} aria-hidden="true" />
@@ -229,7 +226,7 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
                   <TableBody>{productOptions.map((option) => <TableRow key={option.id}><TableCell>{option.productName}</TableCell><TableCell>{option.warehouseName}</TableCell><TableCell>{direction === "PURCHASE" ? "—" : option.quantity}</TableCell><TableCell>{money(option.unitPrice)}</TableCell><TableCell><Button type="button" className="btn-primary" onClick={() => addProduct(option)}><Plus size={17} /> إضافة</Button></TableCell></TableRow>)}{productOptions.length === 0 && <TableRow><TableCell colSpan={5}><div className={`invoice-create-search-empty${productKeyword.trim() ? " has-query" : ""}`}>
                 <span className="invoice-create-search-empty-icon"><Search size={21} /></span>
                 <strong>{searchError ? "تعذر عرض الأصناف" : productKeyword.trim() ? "لا توجد نتائج مطابقة" : "ابدأ بالبحث عن صنف"}</strong>
-                <span>{direction === "PURCHASE" && !purchaseCustomerId ? "اكتب واختر العميل أولًا لعرض الأصناف التي لها سعر ثابت عنده." : productKeyword.trim() ? "جرّب اسمًا أو كودًا مختلفًا." : "اكتب اسم الصنف أو الكود، وستظهر هنا المخازن والكميات والأسعار."}</span>
+                <span>{direction === "PURCHASE" && !purchaseCustomerId ? "اكتب واختر الشخص الذي تشتري منه أولًا." : productKeyword.trim() ? "جرّب اسمًا أو كودًا مختلفًا." : "اكتب اسم الصنف أو الكود، وستظهر هنا المخازن والكميات والأسعار."}</span>
               </div></TableCell></TableRow>}</TableBody>
                 </Table>
               </div>}

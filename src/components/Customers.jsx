@@ -24,7 +24,7 @@ export default function Customers({ setCustomers, onOpenCustomer, onRefresh, cur
   const [form, setForm] = useState(emptyForm);
 
   const fetchCustomerPage = useCallback((page, size) => api.customers.page({
-    page, size, keyword: search.trim(), wholesaleOnly: true, includeHidden: currentUser?.role === "ADMIN",
+    page, size, keyword: search.trim(), wholesaleOnly: false, includeHidden: currentUser?.role === "ADMIN",
   }), [search, currentUser?.role]);
   const { items: visibleItems, totalCount, hasMore, loading: pageLoading, error: pageError, loadMore, reload } =
     useBackendInfiniteList(fetchCustomerPage, `${search}|${currentUser?.role}`);
@@ -184,6 +184,14 @@ export default function Customers({ setCustomers, onOpenCustomer, onRefresh, cur
                 onClick={() => setForm({ ...form, category: "MEDIUM_WHOLESALE", hasFixedPrices: false })}
               >
                 عميل جملة متوسط
+              </Button>
+              <Button
+                type="button"
+                className={form.category === "SMALL_WHOLESALE" ? "btn-primary" : "btn-secondary"}
+                aria-pressed={form.category === "SMALL_WHOLESALE"}
+                onClick={() => setForm({ ...form, category: "SMALL_WHOLESALE", hasFixedPrices: false })}
+              >
+                عميل قطاعي
               </Button>
             </div>
           </div>

@@ -47,7 +47,6 @@ export default function RetailSales({
   products = [],
   warehouses = [],
   customers = [],
-  customerPrices = [],
   onCompleteSale,
   onBack,
   initialInvoice,
@@ -80,15 +79,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
     }).catch(() => {});
     return () => { active = false; };
   }, [initialInvoice, direction]);
-  const fixedPriceCustomers = useMemo(
-    () => customers.filter((row) => row.category === "BIG_WHOLESALE" && row.hasFixedPrices),
-    [customers],
-  );
-  const purchasePriceFor = (productId) => customerPrices.find(
-    (row) => String(row.customerId) === String(purchaseCustomerId)
-      && String(row.productId) === String(productId),
-  )?.price;
-  const matchedPurchaseCustomer = fixedPriceCustomers.find(
+  const matchedPurchaseCustomer = customers.find(
     (row) => String(row.id) === String(purchaseCustomerId),
   );
   const remoteProducts = useInvoiceProductSearch({ keyword: search, invoiceType: "SMALL_WHOLESALE", direction, customerId: direction === "PURCHASE" ? purchaseCustomerId : null });
@@ -307,11 +298,11 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
         العميل الذي تشتري منه
         <MuiInput
           value={purchaseCustomerName}
-          list="retail-purchase-fixed-price-customers"
-          placeholder="اكتب اسم عميل الجملة الكبير"
+          list="retail-purchase-customers"
+          placeholder="اكتب اسم الشخص الذي تشتري منه"
           onChange={(event) => {
             const value = event.target.value;
-            const match = fixedPriceCustomers.find((row) => normalizeSearch(row.name) === normalizeSearch(value));
+            const match = customers.find((row) => normalizeSearch(row.name) === normalizeSearch(value));
             setPurchaseCustomerName(value);
             setPurchaseCustomerId(match ? String(match.id) : "");
             setCart([]);
@@ -319,8 +310,8 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
           }}
           aria-label="العميل الذي تشتري منه"
         />
-        <datalist id="retail-purchase-fixed-price-customers">
-          {fixedPriceCustomers.map((row) => <option key={row.id} value={row.name} />)}
+        <datalist id="retail-purchase-customers">
+          {customers.map((row) => <option key={row.id} value={row.name} />)}
         </datalist>
       </label>}{direction === "SALE" && <><div className="retail-form-field">
   <label htmlFor="customerName">اسم العميل</label>
@@ -360,7 +351,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
               </h2>
               <p className="muted">
                 {direction === "PURCHASE"
-                  ? `أسعار الشراء الثابتة المسجلة لدى ${matchedPurchaseCustomer?.name || "العميل"}.`
+                  ? "تظهر أصناف المخزن، ويُستخدم السعر الخاص بالشخص إن وُجد وإلا سعر الشراء المسجل."
                   : "اكتب اسم الصنف أو الكود للبحث فورًا وإضافته إلى الفاتورة."}
               </p>
             </div>

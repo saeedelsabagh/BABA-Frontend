@@ -254,7 +254,7 @@ export default function CustomerPage({
         <div className="detail-grid customer-profile-detail-grid">
           <div className="customer-profile-detail-item"><User size={20} /><span className="customer-profile-detail-label">الاسم</span><strong>{customer.name || "غير مسجل"}</strong></div>
           <div className="customer-profile-detail-item"><Phone size={20} /><span className="customer-profile-detail-label">رقم الهاتف</span><strong>{customer.phone || "غير مسجل"}</strong></div>
-          <div className="customer-profile-detail-item"><CreditCard size={20} /><span className="customer-profile-detail-label">نوع العميل</span><strong>{customer.category === "BIG_WHOLESALE" ? "جملة كبير" : "جملة متوسط"}</strong></div>
+          <div className="customer-profile-detail-item"><CreditCard size={20} /><span className="customer-profile-detail-label">نوع العميل</span><strong>{customer.category === "BIG_WHOLESALE" ? "جملة كبير" : customer.category === "MEDIUM_WHOLESALE" ? "جملة متوسط" : "قطاعي"}</strong></div>
           <div className="customer-profile-detail-item"><Mail size={20} /><span className="customer-profile-detail-label">العنوان</span><strong>{customer.address || "غير مسجل"}</strong></div>
           <div className="customer-profile-detail-item"><Wallet size={20} /><span className="customer-profile-detail-label">صافي الفواتير والمعاملات</span><strong>{money(accountNet)}</strong></div>
         </div>

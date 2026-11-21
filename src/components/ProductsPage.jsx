@@ -68,12 +68,12 @@ export default function Warehouses({
       .map((product) => ({
         ...product,
         locations: warehouses
+          .filter((warehouse) => warehouse.stockItems?.some((row) => row.productId === product.id))
           .map((warehouse) => ({
             id: warehouse.id,
             name: warehouse.name,
             quantity: getQuantity(warehouse, product.id),
-          }))
-          .filter((location) => location.quantity > 0),
+          })),
       }));
   }, [globalSearch, products, warehouses]);
 
@@ -84,13 +84,11 @@ export default function Warehouses({
     const query = warehouseSearch.trim().toLowerCase();
 
     return products.filter((product) => {
-      const quantity = getQuantity(selectedWarehouse, product.id);
-
       const matchesSearch = `${product.id} ${product.name} ${product.unit}`
         .toLowerCase()
         .includes(query);
 
-      return quantity > 0 && matchesSearch;
+      return selectedWarehouse.stockItems?.some((row) => row.productId === product.id) && matchesSearch;
     });
   }, [products, selectedWarehouse, warehouseSearch]);
 
@@ -150,12 +148,12 @@ export default function Warehouses({
     const purchasePrice = Number(productForm.purchasePrice);
     const wholesalePrice = Number(productForm.wholesalePrice);
     const retailPrice = Number(productForm.retailPrice);
-    if (!Number.isSafeInteger(quantity) || quantity <= 0
+    if (!Number.isSafeInteger(quantity) || quantity < 0
         || !name || products.some((item) => item.name.trim().toLowerCase() === name.toLowerCase())
         || !Number.isFinite(purchasePrice) || purchasePrice < 0
         || !Number.isFinite(wholesalePrice) || wholesalePrice < 0
         || !Number.isFinite(retailPrice) || retailPrice < 0) {
-      return alert("أدخل صنفًا جديدًا وكمية أكبر من صفر، وراجع الأسعار.");
+      return alert("أدخل صنفًا جديدًا وكمية صفر أو أكثر، وراجع الأسعار.");
     }
     try {
       await api.warehouses.createProductAndStock(selectedWarehouse.id, {
@@ -495,7 +493,7 @@ export default function Warehouses({
                   ].map(([field, label, type, maxLength]) => (
                     <label key={field}>{label}<input
                       autoFocus={field === "name"} type={type} maxLength={maxLength}
-                      min={type === "number" ? (field === "quantity" && !editingProduct ? "1" : "0") : undefined}
+                      min={type === "number" ? "0" : undefined}
                       step={type === "number" ? (field === "quantity" ? "1" : "0.01") : undefined}
                       required={["name", "purchasePrice", "wholesalePrice", "retailPrice", "quantity"].includes(field)}
                       value={(editingProduct || productForm)[field]}
