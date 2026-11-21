@@ -37,7 +37,7 @@ export default function CustomerTransactions({
   const [dateTouched, setDateTouched] = useState(false);
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [form, setForm] = useState({ type: "CUSTOMER_PAYMENT", invoiceId: "", paymentMethod: "CASH", amount: "", reference: "", notes: "", paymentMethodDetails: "", createdAt: currentLocalDateTime() });
+  const [form, setForm] = useState({ type: "INCOME", invoiceId: "", paymentMethod: "CASH", amount: "", reference: "", notes: "", paymentMethodDetails: "", createdAt: currentLocalDateTime() });
 
   const save = async (event) => {
     event.preventDefault();
@@ -58,7 +58,7 @@ export default function CustomerTransactions({
       else await onCreate(customer.id, payload, receipt);
       await onRefresh?.();
       setEditingTransaction(null);
-      setForm({ type: "CUSTOMER_PAYMENT", invoiceId: "", paymentMethod: "CASH", amount: "", reference: "", notes: "", paymentMethodDetails: "", createdAt: currentLocalDateTime() });
+      setForm({ type: "INCOME", invoiceId: "", paymentMethod: "CASH", amount: "", reference: "", notes: "", paymentMethodDetails: "", createdAt: currentLocalDateTime() });
       setReceipt(null);
       setDateTouched(false);
       setShowForm(false);
@@ -73,7 +73,7 @@ export default function CustomerTransactions({
     setDateTouched(false);
     setEditingTransaction(transaction);
     setForm({
-      type: transaction.typeCode,
+      type: transaction.cashDirection === "OUT" ? "EXPENSE" : "INCOME",
       invoiceId: String(transaction.invoiceId || ""),
       paymentMethod: transaction.paymentMethod || "OTHER",
       amount: String(transaction.amount || ""),
@@ -161,7 +161,7 @@ export default function CustomerTransactions({
       </div>
       {showForm && (
         <FormDialog title={editingTransaction ? "تعديل معاملة العميل" : "إضافة معاملة للعميل"} onClose={() => { setShowForm(false); setEditingTransaction(null); }} busy={saving}><form className="panel form-grid" onSubmit={save}>
-          <label>حركة المبلغ<MuiSelect value={["EXPENSE", "SUPPLIER_PAYMENT", "CUSTOMER_REFUND", "SUPPLIER_ADVANCE"].includes(form.type) ? "OUT" : "IN"} onChange={(event) => setForm({ ...form, type: event.target.value === "OUT" ? "SUPPLIER_PAYMENT" : "CUSTOMER_PAYMENT" })}><option value="IN">استلمنا منه</option><option value="OUT">دفعنا له</option></MuiSelect></label>
+          <label>حركة المبلغ<MuiSelect value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value })}><option value="INCOME">استلمنا منه</option><option value="EXPENSE">دفعنا له</option></MuiSelect></label>
           <label>طريقة الدفع<MuiSelect value={form.paymentMethod} onChange={(event) => setForm({ ...form, paymentMethod: event.target.value })}><option value="CASH">نقدي</option><option value="VODAFONE_CASH">فودافون كاش</option><option value="ORANGE_CASH">أورنج كاش</option><option value="ETISALAT_CASH">اتصالات كاش</option><option value="WE_PAY">WE Pay</option><option value="INSTAPAY">إنستا باي</option><option value="POSTAL_TRANSFER">البريد المصري</option><option value="BANK_TRANSFER">تحويل بنكي</option><option value="OTHER">محفظة أخرى</option></MuiSelect></label>
           {form.paymentMethod === "OTHER" && <label>اسم المحفظة<MuiInput required value={form.paymentMethodDetails} onChange={(event) => setForm({ ...form, paymentMethodDetails: event.target.value })} /></label>}
           <label>التاريخ والوقت<MuiInput type="datetime-local" required value={form.createdAt} onChange={(event) => { setDateTouched(true); setForm({ ...form, createdAt: event.target.value }); }} /><small className="muted">لو ما غيّرتش الوقت، هيتسجل وقت الحفظ تلقائيًا.</small></label>

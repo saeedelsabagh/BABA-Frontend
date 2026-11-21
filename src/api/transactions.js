@@ -18,8 +18,8 @@ export const transactionTypes = [
   { value: "SUPPLIER_REFUND", label: "استرداد من تاجر", direction: "IN", needsCustomer: true },
   { value: "CUSTOMER_ADVANCE", label: "عربون من عميل", direction: "IN", needsCustomer: true },
   { value: "SUPPLIER_ADVANCE", label: "دفعة مقدمة لتاجر", direction: "OUT", needsCustomer: true },
-  { value: "INCOME", label: "استلام عام (قديم)", direction: "IN", needsCustomer: false },
-  { value: "EXPENSE", label: "صرف عام (قديم)", direction: "OUT", needsCustomer: false },
+  { value: "INCOME", label: "استلمنا منه", direction: "IN", needsCustomer: false },
+  { value: "EXPENSE", label: "دفعنا له", direction: "OUT", needsCustomer: false },
 ];
 
 export const transactionTypeInfo = (value) => transactionTypes.find((item) => item.value === value)

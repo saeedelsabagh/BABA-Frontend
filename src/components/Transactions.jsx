@@ -200,7 +200,7 @@ export default function Transactions({
     setForm({
       customerId: String(transaction.customerId || ""),
       invoiceId: String(transaction.invoiceId || ""),
-      type: transaction.typeCode,
+      type: transaction.cashDirection === "OUT" ? "EXPENSE" : "INCOME",
       method: transaction.paymentMethod === "OTHER"
         ? "طريقة دفع أخرى"
         : transaction.method,
@@ -359,7 +359,7 @@ export default function Transactions({
                 })
               }
             >
-              {transactionTypes.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
+              {transactionTypes.filter((type) => type.value === "INCOME" || type.value === "EXPENSE").map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
             </MuiSelect>
           </label>
 
@@ -388,7 +388,7 @@ export default function Transactions({
 
           <InvoicePicker customerId={form.customerId} value={form.invoiceId} onSelect={(invoice) => setForm((current) => ({
             ...current, invoiceId: invoice ? String(invoice.id) : "",
-            type: invoice ? invoice.direction === "PURCHASE" ? "SUPPLIER_PAYMENT" : "CUSTOMER_PAYMENT" : current.type,
+            type: invoice ? invoice.direction === "PURCHASE" ? "EXPENSE" : "INCOME" : current.type,
           }))} />
 
           <label>
