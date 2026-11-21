@@ -103,6 +103,7 @@ export const api = {
     page: (params) => request(`/api/customers/page${query(params)}`),
     get: (id) => request(`/api/customers/${id}`),
     ledger: (id) => request(`/api/customers/${id}/ledger`),
+    ledgerPage: (id, params) => request(`/api/customers/${id}/ledger/page${query(params)}`),
     create: (data) => request("/api/customers", json("POST", data)),
     update: (id, data) => request(`/api/customers/${id}`, json("PUT", data)),
     remove: (id) => request(`/api/customers/${id}`, { method: "DELETE" }),

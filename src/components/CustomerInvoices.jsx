@@ -8,16 +8,15 @@ import {
   TableHead,
   TableRow,
 } from "@mui/material";
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api/baba.js";
 import { printInvoice } from "../printInvoice.js";
-import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
+import InfiniteLoadMore from "./InfiniteLoadMore.jsx";
 import { toInvoiceView } from "../api/invoices.js";
 import { transactionTypeInfo } from "../api/transactions.js";
 import {
   ArrowRight,
   Search,
-  ChevronDown,
   Pencil,
   Printer,
   Trash2,
@@ -25,7 +24,11 @@ import {
 } from "lucide-react";
 
 const money = (n) => `${Number(n || 0).toLocaleString("en-US")} ج.م`;
-const invoiceStatusLabel = (invoice) => invoice.isWaste ? "تالف" : invoice.isReturn ? "مرتجع" : invoice.direction === "PURCHASE" ? "شراء" : "بيع";
+const movementLabel = (entry) => entry.kind === "INVOICE" ? "فاتورة بيع"
+  : entry.kind === "PURCHASE" ? "فاتورة شراء"
+    : entry.kind === "RETURN" ? "مرتجع / تالف" : transactionTypeInfo(entry.transactionType).label;
+const balanceLabel = (value) => Number(value) < 0 ? `علينا له: ${money(Math.abs(Number(value)))}`
+  : Number(value) > 0 ? `لنا عنده: ${money(Number(value))}` : "الحساب متعادل";
 const paymentLabels = { CASH: "نقدي", BANK_TRANSFER: "تحويل بنكي", VODAFONE_CASH: "فودافون كاش",
   ORANGE_CASH: "أورنج كاش", ETISALAT_CASH: "اتصالات كاش", WE_PAY: "WE Pay",
   INSTAPAY: "إنستا باي", POSTAL_TRANSFER: "البريد المصري", OTHER: "أخرى" };
@@ -33,37 +36,49 @@ const paymentLabels = { CASH: "نقدي", BANK_TRANSFER: "تحويل بنكي", 
 export default function CustomerInvoices({ customer, onBack, onRefresh, onEditInvoice }) {
   const [search, setSearch] = useState("");
   const [expandedInvoice, setExpandedInvoice] = useState(null);
-  const [ledger, setLedger] = useState([]);
+  const [openingInvoice, setOpeningInvoice] = useState(false);
+  const [ledgerRows, setLedgerRows] = useState([]);
   const [ledgerError, setLedgerError] = useState("");
   const [ledgerLoading, setLedgerLoading] = useState(false);
-  const reloadLedger = useCallback(async () => {
+  const [page, setPage] = useState(0);
+  const [totalRows, setTotalRows] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [currentBalance, setCurrentBalance] = useState(0);
+  const requestId = useRef(0);
+  const busy = useRef(false);
+  const loadLedgerPage = useCallback(async (nextPage, reset = false) => {
     if (!customer?.id) return;
+    if (busy.current && !reset) return;
+    busy.current = true;
+    const currentRequest = reset ? ++requestId.current : requestId.current;
     setLedgerLoading(true);
     try {
-      setLedger(await api.customers.ledger(customer.id));
+      const result = await api.customers.ledgerPage(customer.id, {
+        page: nextPage, size: 25, keyword: search.trim(),
+      });
+      if (currentRequest !== requestId.current) return;
+      setLedgerRows((current) => reset ? result.content : [...result.content, ...current]);
+      setPage(nextPage);
+      setTotalRows(Number(result.totalElements || 0));
+      setHasMore(Boolean(result.hasNext));
+      setCurrentBalance(Number(result.currentBalance || 0));
       setLedgerError("");
     } catch (error) {
-      setLedger([]);
-      setLedgerError(error.message || "تعذر تحميل سجل الحساب");
-    } finally { setLedgerLoading(false); }
-  }, [customer?.id]);
-  useEffect(() => { reloadLedger(); }, [reloadLedger]);
-  const [ledgerLimit, setLedgerLimit] = useState(20);
-  useEffect(() => setLedgerLimit(20), [customer?.id]);
-  const ledgerRows = ledger.slice(Math.max(0, ledger.length - ledgerLimit));
-  const moreLedger = ledgerRows.length < ledger.length;
-  const loadMoreLedger = () => setLedgerLimit((count) => count + 20);
-
-  const fetchPage = useCallback(async (page, size) => {
-    if (!customer?.id) return { content: [], totalElements: 0, hasNext: false };
-    const response = await api.invoices.page({
-      page, size, customerId: customer.id, status: "CONFIRMED", keyword: search.trim(),
-    });
-    return { ...response, content: (response.content || []).map((invoice) => toInvoiceView(invoice)) };
+      if (currentRequest === requestId.current) setLedgerError(error.message || "تعذر تحميل سجل الحساب");
+    } finally {
+      if (currentRequest === requestId.current) { busy.current = false; setLedgerLoading(false); }
+    }
   }, [customer?.id, search]);
-  const { items: visibleItems, totalCount: totalRows, hasMore, loading: pageLoading, error: pageError, loadMore, reload } =
-    useBackendInfiniteList(fetchPage, `${customer?.id || ""}|${search}`);
-  const rows = visibleItems;
+  useEffect(() => {
+    setLedgerRows([]);
+    setPage(0);
+    setHasMore(false);
+    loadLedgerPage(0, true);
+  }, [loadLedgerPage]);
+  const reloadLedger = () => loadLedgerPage(0, true);
+  const loadMore = () => {
+    if (hasMore && !busy.current) loadLedgerPage(page + 1);
+  };
 
   if (!customer) {
     return (
@@ -71,8 +86,13 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
     );
   }
 
-  const toggleInvoice = (id) => {
-    setExpandedInvoice((current) => (current === id ? null : id));
+  const toggleInvoice = async (id) => {
+    if (expandedInvoice?.id === id) return setExpandedInvoice(null);
+    if (openingInvoice) return;
+    setOpeningInvoice(true);
+    try { setExpandedInvoice(toInvoiceView(await api.invoices.get(id))); }
+    catch (error) { alert(error.message || "تعذر فتح الفاتورة"); }
+    finally { setOpeningInvoice(false); }
   };
 
   const removeItem = async (invoice, itemIndex) => {
@@ -86,19 +106,18 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
     try {
       await api.invoices.deleteItem(invoice.id, item.id);
       await onRefresh?.();
-      await reload();
       await reloadLedger();
+      setExpandedInvoice(toInvoiceView(await api.invoices.get(invoice.id)));
     } catch (error) {
       alert(error.message || "تعذر حذف صنف الفاتورة. حاول مرة أخرى.");
     }
   };
 
   const removeInvoice = async (invoice) => {
-    if (!window.confirm(`حذف الفاتورة ${invoice.invoiceNumber || invoice.id} نهائيًا مع معاملاتها وإرجاع الكمية للمخزن؟`)) return;
+    if (!window.confirm(`حذف الفاتورة ${invoice.invoiceNumber || invoice.reference || invoice.id} نهائيًا مع معاملاتها وإرجاع الكمية للمخزن؟`)) return;
     try {
       await api.invoices.remove(invoice.id);
       await onRefresh?.();
-      await reload();
       await reloadLedger();
       setExpandedInvoice(null);
     } catch (error) {
@@ -117,38 +136,13 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
         <div>
           <p className="eyebrow">ملف العميل</p>
           <h1>فواتير {customer.name}</h1>
-          <p className="muted">عرض وإدارة فواتير العميل.</p>
+          <p className="muted">الفواتير والمعاملات مرتبة حسب وقت تسجيلها.</p>
         </div>
       </div>
 
-      <section className="panel customer-ledger-panel">
-        <div className="panel-heading"><div><h2>سجل الفواتير والمعاملات</h2>
-          <p className="muted">من الأقدم للأحدث؛ البيع يزيد حقك، والشراء يزيد حقه، وكل دفعة تظهر في وقتها وتغيّر الصافي.</p></div>
-          {!ledgerError && <strong>{Number(ledger.at(-1)?.balance || 0) < 0 ? "عليك له" : "لك عنده"}: {money(Math.abs(Number(ledger.at(-1)?.balance || 0)))}</strong>}</div>
-        {ledgerError && <p className="error-message" role="alert">{ledgerError}</p>}
-        {ledgerLoading && <p className="muted" role="status">جارٍ تحميل سجل الحساب...</p>}
-        {!ledgerLoading && !ledgerError && <>
-          <div className="table-scroll"><Table size="small"><TableHead><TableRow>
-            <TableCell>التاريخ والوقت</TableCell><TableCell>الحركة</TableCell><TableCell>المرجع</TableCell><TableCell>طريقة الدفع</TableCell>
-            <TableCell>زيادة حقك (+)</TableCell><TableCell>زيادة حقه (−)</TableCell><TableCell>الصافي التراكمي</TableCell>
-          </TableRow></TableHead><TableBody>
-            {ledgerRows.map((entry) => <TableRow key={`${entry.kind}-${entry.id}`}>
-              <TableCell dir="ltr">{entry.kind === "RETURN" ? entry.occurredAt?.slice(0, 10) : entry.occurredAt?.replace("T", " ").slice(0, 16)}</TableCell>
-              <TableCell>{entry.kind === "INVOICE" ? "فاتورة بيع" : entry.kind === "PURCHASE" ? "فاتورة شراء" : entry.kind === "RETURN" ? "مرتجع / تالف" : transactionTypeInfo(entry.transactionType).label}</TableCell>
-              <TableCell>{entry.reference || (entry.kind === "TRANSACTION" ? `معاملة #${entry.id}` : `#${entry.id}`)}</TableCell>
-              <TableCell>{paymentLabels[entry.paymentMethod] || "—"}</TableCell>
-              <TableCell>{Number(entry.debit) > 0 ? money(entry.debit) : "—"}</TableCell>
-              <TableCell>{Number(entry.credit) > 0 ? money(entry.credit) : "—"}</TableCell>
-              <TableCell><strong>{Number(entry.balance) < 0 ? "علينا له: " : "لنا عنده: "}{money(Math.abs(Number(entry.balance || 0)))}</strong></TableCell>
-            </TableRow>)}
-            {!ledger.length && <TableRow><TableCell colSpan={7} className="empty-state">لا توجد حركات مسجلة.</TableCell></TableRow>}
-          </TableBody></Table></div>
-          <InfiniteLoadMore hasMore={moreLedger} onLoadMore={loadMoreLedger} loadedCount={ledgerRows.length} totalCount={ledger.length} />
-          <div className="table-summary"><strong>الصافي المتبقي: {Number(ledger.at(-1)?.balance || 0) < 0 ? "علينا له" : "لنا عنده"} {money(Math.abs(Number(ledger.at(-1)?.balance || 0)))}</strong></div>
-        </>}
-      </section>
-
       <section className="panel customer-invoices-panel">
+        <div className="panel-heading"><div><h2>سجل الفواتير والمعاملات</h2>
+          <p className="muted">من الأقدم للأحدث؛ البيع يزيد المستحق، والشراء والدفعات تغيّره حسب اتجاهها.</p></div></div>
         <div className="table-toolbar customer-invoices-toolbar">
           <div className="local-search customer-invoices-search">
             <Search size={20} />
@@ -156,8 +150,8 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
             <MuiInput
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="ابحث برقم الفاتورة أو التاريخ"
-              aria-label="البحث برقم الفاتورة أو التاريخ"
+              placeholder="ابحث بالمرجع أو التاريخ أو الملاحظات"
+              aria-label="البحث بالمرجع أو التاريخ أو الملاحظات"
             />
 
             {search && (
@@ -174,7 +168,7 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
           </div>
 
           <span className="muted customer-invoices-count">
-            {totalRows} فاتورة
+            {totalRows} حركة
           </span>
         </div>
 
@@ -182,55 +176,41 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
           <Table className="customer-invoices-table">
             <TableHead>
               <TableRow>
-                <TableCell>م</TableCell>
-                <TableCell>رقم الفاتورة</TableCell>
-                <TableCell>التاريخ</TableCell>
-                <TableCell>حالة الفاتورة</TableCell>
-                <TableCell>الإجمالي</TableCell>
+                <TableCell>التاريخ والوقت</TableCell>
+                <TableCell>الحركة</TableCell>
+                <TableCell>المرجع</TableCell>
+                <TableCell>طريقة الدفع</TableCell>
+                <TableCell>زيادة المستحق</TableCell>
+                <TableCell>نقص المستحق</TableCell>
+                <TableCell>الرصيد بعد الحركة</TableCell>
                 <TableCell>الإجراءات</TableCell>
-                <TableCell>المسدّد</TableCell>
-                <TableCell>المتبقي</TableCell>
               </TableRow>
             </TableHead>
 
             <TableBody>
-              {visibleItems.map((invoice, index) => {
-                const expanded = expandedInvoice === invoice.id;
-
-                const editable = invoice.status !== "CANCELLED" && !invoice.isReturn;
+              {ledgerRows.map((entry) => {
+                const invoiceEntry = entry.kind === "INVOICE" || entry.kind === "PURCHASE";
+                const invoice = expandedInvoice?.id === entry.id && invoiceEntry ? expandedInvoice : null;
+                const expanded = Boolean(invoice);
+                const editable = invoiceEntry && !invoice?.isReturn;
 
                 return (
-                  <Fragment key={invoice.id}>
+                  <Fragment key={`${entry.kind}-${entry.id}`}>
                     <TableRow
-                      key={invoice.id}
-                      className={
-                        invoice.isReturn ? "return-invoice-row" : expanded
-                          ? "selected-row customer-invoice-selected-row"
-                          : ""
-                      }
-                      onClick={() => toggleInvoice(invoice.id)}
+                      className={expanded ? "selected-row customer-invoice-selected-row" : ""}
+                      onClick={invoiceEntry ? () => toggleInvoice(entry.id) : undefined}
+                      sx={invoiceEntry ? { cursor: "pointer" } : undefined}
                     >
-                      <TableCell>{index + 1}</TableCell>
-
-                      <TableCell>
-                        <strong className="customer-invoice-number">
-                          {invoice.id}
-                        </strong>
-                      </TableCell>
-
-                      <TableCell>{invoice.date}</TableCell>
-
-                      <TableCell>
-                        <span className={`customer-invoice-kind ${invoice.isReturn ? "return" : "sale"}`}>
-                          {invoiceStatusLabel(invoice)}
-                        </span>
-                      </TableCell>
-
-                      <TableCell><strong>{money(invoice.total)}</strong></TableCell>
-
+                      <TableCell dir="ltr">{entry.occurredAt?.replace("T", " ").slice(0, 16)}</TableCell>
+                      <TableCell>{movementLabel(entry)}</TableCell>
+                      <TableCell>{entry.reference || `#${entry.id}`}</TableCell>
+                      <TableCell>{paymentLabels[entry.paymentMethod] || "—"}</TableCell>
+                      <TableCell>{Number(entry.debit) > 0 ? money(entry.debit) : "—"}</TableCell>
+                      <TableCell>{Number(entry.credit) > 0 ? money(entry.credit) : "—"}</TableCell>
+                      <TableCell><strong>{balanceLabel(entry.balance)}</strong></TableCell>
                       <TableCell>
                         <div className="row-actions customer-invoice-actions">
-                          {editable ? (
+                          {invoiceEntry && (
                             <Button
                               type="button"
                               className="btn-secondary"
@@ -238,64 +218,43 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
                               aria-label="تعديل الفاتورة"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                onEditInvoice?.(invoice);
+                                onEditInvoice?.({ id: entry.id, customerId: customer.id });
                               }}
                             >
                               <Pencil size={17} />
                             </Button>
-                          ) : (
-                            <Button
-                              type="button"
-                              className="btn-secondary"
-                              title="تعديل الفاتورة"
-                              aria-label="تعديل الفاتورة"
-                              disabled
-                            >
-                              <Pencil size={17} />
-                            </Button>
                           )}
-
-                          <Button
+                          {invoiceEntry && <Button
                             type="button"
                             className="btn-secondary"
-                            title="طباعة الفاتورة"
-                            aria-label="طباعة الفاتورة"
-                            onClick={(e) => { e.stopPropagation(); printInvoice(invoice); }}
+                            title="عرض الفاتورة وطباعتها"
+                            aria-label="عرض الفاتورة وطباعتها"
+                            onClick={(e) => { e.stopPropagation(); toggleInvoice(entry.id); }}
                           >
                             <Printer size={17} />
-                          </Button>
-
-                          {!invoice.isReturn && <Button
+                          </Button>}
+                          {invoiceEntry && <Button
                             type="button"
                             className="btn-secondary customer-invoice-delete"
                             title="حذف الفاتورة"
                             aria-label="حذف الفاتورة"
                             onClick={(e) => {
                               e.stopPropagation();
-                              removeInvoice(invoice);
+                              removeInvoice({ id: entry.id, invoiceNumber: entry.reference });
                             }}
                           >
                             <Trash2 size={17} />
                           </Button>}
-
-                          <ChevronDown
-                            size={19}
-                            className={
-                              expanded
-                                ? "customer-invoice-chevron is-expanded"
-                                : "customer-invoice-chevron"
-                            }
-                          />
                         </div>
                       </TableCell>
-
-                      <TableCell>{money(invoice.paid)}</TableCell>
-                      <TableCell><strong>{money(Number(invoice.total || 0) - Number(invoice.paid || 0))}</strong></TableCell>
                     </TableRow>
 
                     {expanded && (
                       <FormDialog title={`تفاصيل الفاتورة ${invoice.invoiceNumber || invoice.id}`} onClose={() => setExpandedInvoice(null)} maxWidth="lg">
                           <div className="customer-invoice-details">
+                            <Button type="button" className="btn-secondary" onClick={() => printInvoice(invoice)}>
+                              <Printer size={17} /> طباعة الفاتورة
+                            </Button>
                             <h3>أصناف الفاتورة {invoice.id}</h3>
 
                             <div className="table-scroll customer-invoice-items-scroll">
@@ -406,11 +365,11 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
                 );
               })}
 
-              {pageError && <TableRow><TableCell colSpan={8} className="error-message">{pageError}</TableCell></TableRow>}
-              {!rows.length && !pageLoading && (
+              {ledgerError && <TableRow><TableCell colSpan={8} className="error-message">{ledgerError}</TableCell></TableRow>}
+              {!ledgerRows.length && !ledgerLoading && !ledgerError && (
                 <TableRow>
                   <TableCell colSpan={8} className="empty-state">
-                    لا توجد فواتير لهذا العميل.
+                    لا توجد حركات لهذا العميل.
                   </TableCell>
                 </TableRow>
               )}
@@ -418,8 +377,9 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
           </Table>
         </div>
 
-        {pageLoading && <p className="muted" role="status">جارٍ تحميل فواتير العميل...</p>}
-        <InfiniteLoadMore hasMore={hasMore} onLoadMore={loadMore} loadedCount={visibleItems.length} totalCount={totalRows} />
+        {ledgerLoading && <p className="muted" role="status">جارٍ تحميل الحركات...</p>}
+        <InfiniteLoadMore hasMore={hasMore} onLoadMore={loadMore} loadedCount={ledgerRows.length} totalCount={totalRows} />
+        <div className="table-summary"><strong>الرصيد النهائي: {balanceLabel(currentBalance)}</strong></div>
       </section>
     </div>
   );
