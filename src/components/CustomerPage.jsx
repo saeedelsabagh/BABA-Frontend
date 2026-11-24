@@ -58,7 +58,7 @@ export default function CustomerPage({
   ].filter(([, value]) => value);
 
   const customerTransactions = transactions.filter(
-    (transaction) => transaction.customerId === customer.id,
+    (transaction) => String(transaction.customerId) === String(customer.id),
   );
 
   const invoiceTotal = invoiceSummary ? Number(invoiceSummary.invoiceTotal || 0) : customerInvoices.filter((invoice) => !invoice.isReturn).reduce(
@@ -77,10 +77,9 @@ export default function CustomerPage({
     (sum, invoice) => sum + Number(invoice.paid || 0),
     0,
   );
-  const invoiceRemaining = Math.max(netInvoiceTotal - paidTotal, 0);
+  const invoiceRemaining = Math.max(accountNet, 0);
   const receiptTotal = customerTransactions
-    .filter((transaction) => transaction.cashDirection === "IN"
-      && !["SUPPLIER_REFUND"].includes(transaction.typeCode))
+    .filter((transaction) => transaction.cashDirection === "IN")
     .reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
   const paymentRate = netInvoiceTotal > 0 ? Math.min(100, Math.round((paidTotal / netInvoiceTotal) * 100)) : null;
   const hasHistory = Number(invoiceSummary?.invoiceCount ?? customerInvoices.length) > 0
@@ -96,7 +95,7 @@ export default function CustomerPage({
         : { label: "يحتاج متابعة", tone: "needs", description: "راجع المبالغ المتبقية ومواعيد السداد مع العميل." };
   const paymentChart = [
     { name: "المسدّد", value: paidTotal },
-    { name: "المتبقي", value: invoiceRemaining },
+    { name: "المتبقي من فواتير البيع", value: Math.max(netInvoiceTotal - paidTotal, 0) },
   ];
   const transactionChart = [
     { name: "صافي الفواتير", value: netInvoiceTotal },
@@ -171,14 +170,14 @@ export default function CustomerPage({
           <span>إجمالي البيع مطروحًا منه المرتجعات</span>
         </div>
         <div className="stat-card customer-profile-stat">
-          <div className="stat-top"><span>إجمالي المسدّد</span><TrendingUp size={21} /></div>
-          <strong>{money(paidTotal)}</strong>
-          <span>{paymentRate === null ? "لا توجد بيانات سداد" : `${paymentRate}% من قيمة الفواتير`}</span>
+          <div className="stat-top"><span>إجمالي المقبوضات</span><TrendingUp size={21} /></div>
+          <strong>{money(receiptTotal)}</strong>
+          <span>كل معاملات الاستلام المسجلة لهذا الشخص</span>
         </div>
         <div className="stat-card customer-profile-stat">
-          <div className="stat-top"><span>المتبقي من فواتير البيع</span><Wallet size={21} /></div>
+          <div className="stat-top"><span>المتبقي لنا عنده</span><Wallet size={21} /></div>
           <strong>{money(invoiceRemaining)}</strong>
-          <span>حسب إجمالي الفواتير والمدفوع</span>
+          <span>صافي البيع والشراء والمعاملات</span>
         </div>
         <div className="stat-card customer-profile-stat">
           <div className="stat-top"><span>عدد المعاملات</span><ReceiptText size={21} /></div>

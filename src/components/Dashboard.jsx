@@ -166,7 +166,7 @@ export default function Dashboard({
       className: "dashboard-stat-discounts",
     },
     {
-      label: "إجمالي المقبوضات",
+      label: "إجمالي المقبوضات في النظام",
       value: money(totalReceived),
       Icon: ReceiptText,
       className: "dashboard-stat-paid",
