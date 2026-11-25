@@ -54,6 +54,7 @@ export default function RetailSales({
   const [direction, setDirection] = useState(initialInvoice?.direction || "SALE");
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState(() => existingCart(initialInvoice));
+  const [openNoteId, setOpenNoteId] = useState(null);
   const [discount, setDiscount] = useState(String(initialInvoice?.discount ?? 0));
   const [payments, setPayments] = useState([
     { method: "نقدي", amount: "" },
@@ -251,6 +252,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
       await onCompleteSale(sale);
 
       setCart([]);
+      setOpenNoteId(null);
       setDiscount("0");
       setPayments([{ method: "نقدي", amount: "" }]);
       setSaleNotes("");
@@ -288,6 +290,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
         <MuiSelect value={direction} disabled={Boolean(initialInvoice)} onChange={(event) => {
           setDirection(event.target.value);
           setCart([]);
+          setOpenNoteId(null);
           setSearch("");
           setDiscount("0");
         }}>
@@ -370,7 +373,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
             {search && <Button type="button" className="small-icon" title="مسح البحث" aria-label="مسح البحث" onClick={() => setSearch("")}><X size={17} /></Button>}
           </label>
 
-          <div className="table-scroll invoice-editor-results-scroll"><Table className="invoice-editor-results-table"><TableHead><TableRow><TableCell>الصنف</TableCell><TableCell>المخزن</TableCell><TableCell>المتاح</TableCell><TableCell>السعر</TableCell><TableCell>إضافة</TableCell></TableRow></TableHead><TableBody>
+          <div className="table-scroll invoice-editor-results-scroll"><Table className="invoice-editor-results-table"><TableHead><TableRow><TableCell>الصنف</TableCell><TableCell>المخزن</TableCell><TableCell>المتاح</TableCell><TableCell>السعر</TableCell></TableRow></TableHead><TableBody>
             {availableProducts.map((product) => {
               const price = Number(
                 product.retailPrice ??
@@ -384,21 +387,21 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
                 product.quantity ?? product.stock ?? 0,
               );
 
+              const available = direction === "PURCHASE" || stock > 0;
               return (
-                <TableRow key={product.id}><TableCell><strong>{product.name}</strong></TableCell><TableCell>{product.warehouseName || "—"}</TableCell><TableCell>{direction === "SALE" ? stock : "—"}</TableCell><TableCell>{money(direction === "PURCHASE" ? product.purchaseUnitPrice : price)}</TableCell><TableCell><Button
-                    type="button"
-                    className="btn-primary retail-add-product"
-                    disabled={direction === "SALE" && stock < 1}
-                    onClick={() => addProduct(product)}
-                  >
-                    <Plus size={18} />
-                    إضافة
-                  </Button></TableCell></TableRow>
+                <TableRow key={product.id} className="invoice-product-choice" tabIndex={available ? 0 : -1}
+                  aria-disabled={!available} title={available ? "اضغط لإضافة الصنف للفاتورة" : "الصنف غير متاح"}
+                  onClick={() => { if (available) addProduct(product); }}
+                  onKeyDown={(event) => { if (available && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); addProduct(product); } }}>
+                  <TableCell><strong>{product.name}</strong></TableCell><TableCell>{product.warehouseName || "—"}</TableCell>
+                  <TableCell>{direction === "SALE" ? stock : "—"}</TableCell>
+                  <TableCell>{money(direction === "PURCHASE" ? product.purchaseUnitPrice : price)}</TableCell>
+                </TableRow>
               );
             })}
 
             {!availableProducts.length && (
-              <TableRow><TableCell colSpan={5}><div className="empty-state retail-products-empty">
+              <TableRow><TableCell colSpan={4}><div className="empty-state retail-products-empty">
                 <PackageEmpty />
                 لا توجد أصناف مطابقة للبحث.
               </div></TableCell></TableRow>
@@ -415,7 +418,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
                 {direction === "PURCHASE" ? "فاتورة الشراء" : "فاتورة البيع"}
               </h2>
               <p className="muted">
-                راجع الكميات والأسعار قبل تأكيد البيع.
+                راجع الكميات والأسعار، واضغط على صف الصنف لعرض ملاحظته.
               </p>
             </div>
           </div>
@@ -426,8 +429,17 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
 
               <TableBody>
                 {cart.map((item, index) => (
-                  <Fragment key={item.id}><TableRow><TableCell>{index + 1}</TableCell><TableCell>
+                  <Fragment key={item.id}><TableRow className="invoice-cart-item-row" tabIndex={0}
+                    aria-expanded={openNoteId === item.id} title="اضغط لعرض أو تعديل ملاحظة الصنف"
+                    onClick={() => setOpenNoteId((current) => current === item.id ? null : item.id)}
+                    onKeyDown={(event) => {
+                      if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                        event.preventDefault();
+                        setOpenNoteId((current) => current === item.id ? null : item.id);
+                      }
+                    }}><TableCell>{index + 1}</TableCell><TableCell>
                       <strong>{item.name}</strong>
+                      {item.notes && <small className="invoice-item-note-indicator">ملاحظة محفوظة</small>}
                     </TableCell><TableCell>{item.warehouseName || "—"}</TableCell><TableCell>
                       <MuiInput
                         className="retail-quantity-input"
@@ -435,6 +447,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
                         min="1"
                         max={item.stock}
                         value={item.quantity}
+                        onClick={(event) => event.stopPropagation()}
                         onChange={(event) =>
                           updateQuantity(
                             item.id,
@@ -455,19 +468,17 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
                       <Button
                         type="button"
                         className="small-icon danger-icon"
-                        aria-label={`سعر ${item.name}`}
+                        aria-label={`حذف ${item.name}`}
                         title="حذف الصنف"
-                        onClick={() =>
-                          setCart((previous) =>
-                            previous.filter(
-                              (row) => row.id !== item.id,
-                            ),
-                          )
-                        }
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setCart((previous) => previous.filter((row) => row.id !== item.id));
+                          setOpenNoteId((current) => current === item.id ? null : current);
+                        }}
                       >
                         <Trash2 size={18} />
                       </Button>
-                    </TableCell></TableRow><TableRow className="note-table-row"><TableCell colSpan={7}><NoteField compact label={`ملاحظة الصنف: ${item.name}`} value={item.notes} onChange={(event) => setCart((rows) => rows.map((row) => row.id === item.id ? { ...row, notes: event.target.value } : row))} /></TableCell></TableRow></Fragment>
+                    </TableCell></TableRow>{openNoteId === item.id && <TableRow className="note-table-row"><TableCell colSpan={7}><NoteField compact label={`ملاحظة الصنف: ${item.name}`} value={item.notes} onChange={(event) => setCart((rows) => rows.map((row) => row.id === item.id ? { ...row, notes: event.target.value } : row))} /></TableCell></TableRow>}</Fragment>
                 ))}
 
                 {!cart.length && (
@@ -484,7 +495,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
           </div>
 
           {/* الإجمالي والخصم */}
-          <div className="invoice-create-notes-card invoice-editor-notes"><NoteField label="ملاحظات الفاتورة" value={saleNotes} onChange={(event) => setSaleNotes(event.target.value)} rows={3} /></div><div className="retail-calculations invoice-editor-summary">
+          <div className="invoice-create-notes-card invoice-editor-notes"><NoteField label="ملاحظات الفاتورة" value={saleNotes} onChange={(event) => setSaleNotes(event.target.value)} rows={2} /></div><div className="retail-calculations invoice-editor-summary">
             <div className="retail-calculation-row">
               <span>إجمالي الأصناف</span>
               <strong>{money(subtotal)}</strong>

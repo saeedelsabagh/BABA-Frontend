@@ -21,6 +21,7 @@ import {
   LogOut,
   RotateCcw,
   ClipboardList,
+  AlertTriangle,
 } from "lucide-react";
 
 import Dashboard from "./components/Dashboard.jsx";
@@ -39,6 +40,7 @@ import RetailSalesInvoices from "./components/RetailSalesInvoice.jsx";
 import ExternalManufacturing from "./components/ExternalManufacturing.jsx";
 import ReturnsWaste from "./components/ReturnsWaste.jsx";
 import StockMovements from "./components/StockMovements.jsx";
+import LowStock from "./components/LowStock.jsx";
 import { api } from "./api/baba.js";
 import { toInvoiceView } from "./api/invoices.js";
 import { createTransaction, updateTransaction, updateCustomerTransaction, listCustomerTransactions, createCustomerTransaction } from "./api/transactions.js";
@@ -46,7 +48,8 @@ import { createTransaction, updateTransaction, updateCustomerTransaction, listCu
 const nav = [
   ["الرئيسية", "dashboard", LayoutDashboard],
   ["العملاء", "customers", Users],
-  ["المخازن", "warehouses", Package],  ["حركات المخزون", "stock-movements", ClipboardList],
+  ["المخازن", "warehouses", Package],  ["قرب النفاد", "low-stock", AlertTriangle],
+  ["حركات المخزون", "stock-movements", ClipboardList],
   ["المرتجعات", "returns-waste", RotateCcw],
 
   ["التصنيع", "external-manufacturing", Factory],
@@ -101,6 +104,7 @@ export default function App({ currentUser, onLogout }) {
   const [customerInvoiceSummary, setCustomerInvoiceSummary] = useState(null);
   const [operationInvoices, setOperationInvoices] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
+  const [lowStockCount, setLowStockCount] = useState(0);
   const [customers, setCustomers] = useState([]);
   const [products, setProducts] = useState([]);
   const [customerPrices, setCustomerPrices] = useState([]);
@@ -126,7 +130,7 @@ export default function App({ currentUser, onLogout }) {
       const needsCustomerPrices = [ "customer-prices", "prices"].includes(page);
       const needsOperations = page === "invoices";
 
-      const [productRows, warehouseRows, productPriceRows, customerPriceRows, customerPage, operations, summary] = await Promise.all([
+      const [productRows, warehouseRows, productPriceRows, customerPriceRows, customerPage, operations, summary, lowStockTotal] = await Promise.all([
         needsProducts ? api.products.list() : Promise.resolve(null),
         needsWarehouses ? api.warehouses.list() : Promise.resolve(null),
         needsProductPrices ? api.productPrices.list() : Promise.resolve([]),
@@ -134,6 +138,7 @@ export default function App({ currentUser, onLogout }) {
         needsCustomers ? api.customers.page({ page: 0, size: 100 }) : Promise.resolve(null),
         needsOperations ? api.returnsWaste.list() : Promise.resolve(null),
         page === "dashboard" ? api.dashboard.summary() : Promise.resolve(null),
+        api.warehouses.lowStockCount().catch(() => null),
       ]);
 
       if (productRows) {
@@ -164,6 +169,7 @@ export default function App({ currentUser, onLogout }) {
         ...price, customer: price.customerName, product: price.productName,
       })));
       if (summary) setDashboardSummary(summary);
+      if (lowStockTotal !== null) setLowStockCount(Number(lowStockTotal || 0));
       if (needsOperations) {
         const returnInvoices = operations.filter((operation) => operation.type === "RETURN" || operation.type === "WASTE").map((operation) => ({
           id: `return-${operation.id}`, invoiceNumber: operation.operationNumber, isReturn: true, isWaste: operation.type === "WASTE",
@@ -443,6 +449,7 @@ export default function App({ currentUser, onLogout }) {
           onRefresh={refreshData}
         />
       ),
+      "low-stock": <LowStock />,
       "stock-movements": <StockMovements products={products} warehouses={warehouses} onRefresh={refreshData} />,
       "retail-sales-invoices": (
         <RetailSalesInvoices paymentSummary={invoicePaymentSummary} onRefresh={refreshData} onNavigate={(page) => setPage(page)} onEditInvoice={openInvoiceEditor} />
@@ -567,6 +574,7 @@ export default function App({ currentUser, onLogout }) {
               >
                 <Icon size={17} />
                 <span>{label}</span>
+                {key === "low-stock" && lowStockCount > 0 && <span className="low-stock-nav-badge" aria-label={`${lowStockCount} صنف قرب النفاد`}>{lowStockCount > 99 ? "99+" : lowStockCount}</span>}
               </Button>
             ))}
           </nav>

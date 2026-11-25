@@ -3,7 +3,7 @@ import { MuiInput, MuiSelect } from "./MuiControls.jsx";
 import NoteField from "./NoteField.jsx";
 import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Trash2, ArrowRight, Save, Search, X } from "lucide-react";
+import { Trash2, ArrowRight, Save, Search, X } from "lucide-react";
 import { api } from "../api/baba.js";
 
 const money = (value) => `${Number(value || 0).toLocaleString("en-US")} ج.م`;
@@ -22,6 +22,7 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
   const [purchaseCustomerName, setPurchaseCustomerName] = useState(initialInvoice?.direction === "PURCHASE" ? initialInvoice.customerName || "" : "");
   const [purchaseCustomerId, setPurchaseCustomerId] = useState(initialInvoice?.direction === "PURCHASE" ? String(initialInvoice.customerId || "") : "");
   const [rows, setRows] = useState(() => invoiceRows(initialInvoice));
+  const [openNoteKey, setOpenNoteKey] = useState(null);
   const [productKeyword, setProductKeyword] = useState("");
   const [productOptions, setProductOptions] = useState([]);
   const [invoiceDiscount, setInvoiceDiscount] = useState(String(initialInvoice?.discount ?? 0));
@@ -156,6 +157,7 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
               setProductKeyword("");
               setProductOptions([]);
               setRows([newRow()]);
+              setOpenNoteKey(null);
               setSearchError("");
             }}>
               <option value="SALE">بيع — خصم من المخزون</option>
@@ -222,8 +224,17 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
             {searchError && <p className="notice" role="alert">{searchError}</p>}
             {<div className="table-scroll invoice-create-products-table-scroll">
                 <Table className="invoice-create-products-table">
-                  <TableHead><TableRow><TableCell>الصنف</TableCell><TableCell>المخزن</TableCell><TableCell>المتاح</TableCell><TableCell>السعر</TableCell><TableCell>إضافة</TableCell></TableRow></TableHead>
-                  <TableBody>{productOptions.map((option) => <TableRow key={option.id}><TableCell>{option.productName}</TableCell><TableCell>{option.warehouseName}</TableCell><TableCell>{direction === "PURCHASE" ? "—" : option.quantity}</TableCell><TableCell>{money(option.unitPrice)}</TableCell><TableCell><Button type="button" className="btn-primary" onClick={() => addProduct(option)}><Plus size={17} /> إضافة</Button></TableCell></TableRow>)}{productOptions.length === 0 && <TableRow><TableCell colSpan={5}><div className={`invoice-create-search-empty${productKeyword.trim() ? " has-query" : ""}`}>
+                  <TableHead><TableRow><TableCell>الصنف</TableCell><TableCell>المخزن</TableCell><TableCell>المتاح</TableCell><TableCell>السعر</TableCell></TableRow></TableHead>
+                  <TableBody>{productOptions.map((option) => {
+                    const available = direction === "PURCHASE" || Number(option.quantity) > 0;
+                    return <TableRow key={option.id} className="invoice-product-choice" tabIndex={available ? 0 : -1} aria-disabled={!available}
+                      title={available ? "اضغط لإضافة الصنف للفاتورة" : "الصنف غير متاح"}
+                      onClick={() => { if (available) addProduct(option); }}
+                      onKeyDown={(event) => { if (available && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); addProduct(option); } }}>
+                      <TableCell>{option.productName}</TableCell><TableCell>{option.warehouseName}</TableCell>
+                      <TableCell>{direction === "PURCHASE" ? "—" : option.quantity}</TableCell><TableCell>{money(option.unitPrice)}</TableCell>
+                    </TableRow>;
+                  })}{productOptions.length === 0 && <TableRow><TableCell colSpan={4}><div className={`invoice-create-search-empty${productKeyword.trim() ? " has-query" : ""}`}>
                 <span className="invoice-create-search-empty-icon"><Search size={21} /></span>
                 <strong>{searchError ? "تعذر عرض الأصناف" : productKeyword.trim() ? "لا توجد نتائج مطابقة" : "ابدأ بالبحث عن صنف"}</strong>
                 <span>{direction === "PURCHASE" && !purchaseCustomerId ? "اكتب واختر الشخص الذي تشتري منه أولًا." : productKeyword.trim() ? "جرّب اسمًا أو كودًا مختلفًا." : "اكتب اسم الصنف أو الكود، وستظهر هنا المخازن والكميات والأسعار."}</span>
@@ -232,16 +243,47 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
               </div>}
           {remoteProducts.loading && <p className="invoice-search-status" role="status">جارٍ تحميل الأصناف…</p>}{remoteProducts.hasMore && <Button type="button" onClick={remoteProducts.loadMore} disabled={remoteProducts.loading}>عرض المزيد من الأصناف</Button>}</section>
           <section className="panel invoice-create-items-panel invoice-editor-cart">
-            <div className="panel-heading"><div><h2>{direction === "PURCHASE" ? "فاتورة الشراء" : "فاتورة البيع"}</h2><p className="muted">الأصناف التي اخترتها.</p></div></div>
+            <div className="panel-heading"><div><h2>{direction === "PURCHASE" ? "فاتورة الشراء" : "فاتورة البيع"}</h2><p className="muted">الأصناف التي اخترتها. اضغط على صف الصنف لعرض ملاحظته.</p></div></div>
             <div className="table-scroll invoice-create-table-scroll">
               <Table className="invoice-create-table"><TableHead><TableRow><TableCell>م</TableCell><TableCell>الصنف</TableCell><TableCell>المخزن</TableCell><TableCell>الكمية</TableCell><TableCell>سعر الوحدة</TableCell><TableCell>الإجمالي</TableCell><TableCell></TableCell></TableRow></TableHead>
-                <TableBody>{rows.filter((row) => row.stock).map((row, index) => <Fragment key={row.key}><TableRow key={row.key}><TableCell>{index + 1}</TableCell><TableCell><strong>{row.stock.productName}</strong></TableCell><TableCell>{row.stock.warehouseName}</TableCell><TableCell><MuiInput type="number" min="1" max={row.stock.quantity} value={row.quantity} onChange={(event) => updateRow(row.key, { quantity: event.target.value })} /></TableCell><TableCell>{money(row.stock.unitPrice)}</TableCell><TableCell>{money(Number(row.stock.unitPrice || 0) * Number(row.quantity || 0))}</TableCell><TableCell><Button type="button" className="small-icon danger-icon" onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))}><Trash2 size={18} /></Button></TableCell></TableRow><TableRow className="note-table-row"><TableCell colSpan={7}><NoteField compact label="ملاحظة الصنف" value={row.notes} onChange={(event) => updateRow(row.key, { notes: event.target.value })} /></TableCell></TableRow></Fragment>)}
+                <TableBody>{rows.filter((row) => row.stock).map((row, index) => (
+                  <Fragment key={row.key}>
+                    <TableRow className="invoice-cart-item-row" tabIndex={0} aria-expanded={openNoteKey === row.key}
+                      title="اضغط لعرض أو تعديل ملاحظة الصنف"
+                      onClick={() => setOpenNoteKey((current) => current === row.key ? null : row.key)}
+                      onKeyDown={(event) => {
+                        if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                          event.preventDefault();
+                          setOpenNoteKey((current) => current === row.key ? null : row.key);
+                        }
+                      }}>
+                      <TableCell>{index + 1}</TableCell>
+                      <TableCell><strong>{row.stock.productName}</strong>{row.notes && <small className="invoice-item-note-indicator">ملاحظة محفوظة</small>}</TableCell>
+                      <TableCell>{row.stock.warehouseName}</TableCell>
+                      <TableCell><MuiInput type="number" min="1" max={row.stock.quantity} value={row.quantity}
+                        onClick={(event) => event.stopPropagation()}
+                        onChange={(event) => updateRow(row.key, { quantity: event.target.value })} /></TableCell>
+                      <TableCell>{money(row.stock.unitPrice)}</TableCell>
+                      <TableCell>{money(Number(row.stock.unitPrice || 0) * Number(row.quantity || 0))}</TableCell>
+                      <TableCell><Button type="button" className="small-icon danger-icon" title="حذف الصنف"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setRows((current) => current.filter((item) => item.key !== row.key));
+                          setOpenNoteKey((current) => current === row.key ? null : current);
+                        }}><Trash2 size={18} /></Button></TableCell>
+                    </TableRow>
+                    {openNoteKey === row.key && <TableRow className="note-table-row"><TableCell colSpan={7}>
+                      <NoteField compact label="ملاحظة الصنف" value={row.notes}
+                        onChange={(event) => updateRow(row.key, { notes: event.target.value })} />
+                    </TableCell></TableRow>}
+                  </Fragment>
+                ))}
                   {!rows.some((row) => row.stock) && <TableRow><TableCell colSpan={7} className="empty-state">أضف صنفًا من الجدول المجاور.</TableCell></TableRow>}
                 </TableBody>
               </Table>
             </div>
             <div className="invoice-create-notes-card invoice-editor-notes">
-              <NoteField label="ملاحظات الفاتورة" value={notes} onChange={(event) => setNotes(event.target.value)} rows={4} placeholder="اكتب أي تفاصيل أو تعليمات تخص الفاتورة..." />
+              <NoteField label="ملاحظات الفاتورة" value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} placeholder="اكتب أي تفاصيل أو تعليمات تخص الفاتورة..." />
               <span>تُحفظ الملاحظات مع الفاتورة وتظهر عند عرضها أو طباعتها.</span>
             </div>
             <p className="muted invoice-notes-save-hint">الملاحظة تُحفظ مع الفاتورة عند الضغط على زر الحفظ بالأسفل.</p>

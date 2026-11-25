@@ -16,7 +16,7 @@ import {
 
 const money = (value) =>
   `${Number(value || 0).toLocaleString("en-US")} ج.م`;
-const emptyProduct = { name: "", unit: "قطعة", code: "", description: "", purchasePrice: "", wholesalePrice: "", retailPrice: "", quantity: "" };
+const emptyProduct = { name: "", unit: "قطعة", code: "", description: "", purchasePrice: "", wholesalePrice: "", retailPrice: "", quantity: "", lowStockThreshold: "0" };
 
 export default function Warehouses({
   isAdmin = false,
@@ -35,6 +35,7 @@ export default function Warehouses({
   const [savingProduct, setSavingProduct] = useState(false);
   const [editingSupplierId, setEditingSupplierId] = useState(null);
   const [supplierOptions, setSupplierOptions] = useState([]);
+  const [savingThresholdId, setSavingThresholdId] = useState(null);
 
   const [productForm, setProductForm] = useState(emptyProduct);
 
@@ -148,7 +149,9 @@ export default function Warehouses({
     const purchasePrice = Number(productForm.purchasePrice);
     const wholesalePrice = Number(productForm.wholesalePrice);
     const retailPrice = Number(productForm.retailPrice);
+    const lowStockThreshold = Number(productForm.lowStockThreshold || 0);
     if (!Number.isSafeInteger(quantity) || quantity < 0
+        || !Number.isSafeInteger(lowStockThreshold) || lowStockThreshold < 0
         || !name || products.some((item) => item.name.trim().toLowerCase() === name.toLowerCase())
         || !Number.isFinite(purchasePrice) || purchasePrice < 0
         || !Number.isFinite(wholesalePrice) || wholesalePrice < 0
@@ -165,6 +168,7 @@ export default function Warehouses({
         wholesalePrice,
         retailPrice,
         quantity,
+        lowStockThreshold,
       });
       await onRefresh?.();
       setProductForm(emptyProduct);
@@ -187,6 +191,7 @@ export default function Warehouses({
       wholesalePrice: String(product.wholesalePrice ?? 0),
       retailPrice: String(product.retailPrice ?? 0),
       quantity: String(stock.quantity),
+      lowStockThreshold: String(stock.lowStockThreshold || 0),
     });
   };
 
@@ -200,7 +205,9 @@ export default function Warehouses({
     const purchasePrice = Number(editingProduct.purchasePrice);
     const wholesalePrice = Number(editingProduct.wholesalePrice);
     const retailPrice = Number(editingProduct.retailPrice);
+    const lowStockThreshold = Number(editingProduct.lowStockThreshold || 0);
     if (!name || !Number.isSafeInteger(quantity) || quantity < 0
+        || !Number.isSafeInteger(lowStockThreshold) || lowStockThreshold < 0
         || [purchasePrice, wholesalePrice, retailPrice].some((value) => !Number.isFinite(value) || value < 0)) {
       return alert("راجع الاسم والكمية والأسعار.");
     }
@@ -210,7 +217,7 @@ export default function Warehouses({
         name, unit: editingProduct.unit.trim() || "قطعة",
         code: editingProduct.code.trim() || null,
         description: editingProduct.description.trim() || null,
-        purchasePrice, wholesalePrice, retailPrice, quantity,
+        purchasePrice, wholesalePrice, retailPrice, quantity, lowStockThreshold,
         version: editingProduct.version,
       });
       setEditingProduct(null);
@@ -220,6 +227,26 @@ export default function Warehouses({
       await onRefresh?.();
     } finally {
       setSavingProduct(false);
+    }
+  };
+
+  const saveLowStockThreshold = async (stock, rawValue) => {
+    const threshold = Number(rawValue);
+    if (!Number.isSafeInteger(threshold) || threshold < 0) {
+      alert("حد التنبيه لازم يكون رقمًا صحيحًا يبدأ من صفر.");
+      await onRefresh?.();
+      return;
+    }
+    if (threshold === Number(stock.lowStockThreshold || 0)) return;
+    setSavingThresholdId(stock.id);
+    try {
+      await api.warehouses.updateLowStockThreshold(stock.id, { threshold, version: stock.version });
+      await onRefresh?.();
+    } catch (error) {
+      alert(error.message || "تعذر حفظ حد التنبيه.");
+      await onRefresh?.();
+    } finally {
+      setSavingThresholdId(null);
     }
   };
 
@@ -490,11 +517,12 @@ export default function Warehouses({
                     ["code", "الكود", "text", 80], ["description", "الوصف", "text", 255],
                     ["purchasePrice", "سعر التاجر اليدوي (عند غياب السعر التلقائي)", "number"], ["wholesalePrice", "سعر الجملة", "number"],
                     ["retailPrice", "سعر القطاعي", "number"], ["quantity", `الكمية في ${selectedWarehouse.name}`, "number"],
+                    ["lowStockThreshold", "حد التنبيه عند قرب النفاد", "number"],
                   ].map(([field, label, type, maxLength]) => (
                     <label key={field}>{label}<input
                       autoFocus={field === "name"} type={type} maxLength={maxLength}
                       min={type === "number" ? "0" : undefined}
-                      step={type === "number" ? (field === "quantity" ? "1" : "0.01") : undefined}
+                      step={type === "number" ? (field === "quantity" || field === "lowStockThreshold" ? "1" : "0.01") : undefined}
                       required={["name", "purchasePrice", "wholesalePrice", "retailPrice", "quantity"].includes(field)}
                       value={(editingProduct || productForm)[field]}
                       onChange={(event) => editingProduct
@@ -526,6 +554,7 @@ export default function Warehouses({
                     <th>الصنف</th>
                     <th>الوحدة</th>
                     <th>الكمية</th>
+                    <th>حد التنبيه</th>
                     {isAdmin && <th>تاجر الشراء</th>}
                     {isAdmin && <th>سعر الشراء</th>}
                     {isAdmin && <th>قيمة البضاعة</th>}
@@ -565,6 +594,24 @@ export default function Warehouses({
                       <td>
                         <strong>{getQuantity(selectedWarehouse, product.id)}</strong>
                       </td>
+                      <td>{(() => {
+                        const stock = selectedWarehouse.stockItems?.find((row) => row.productId === product.id);
+                        if (!stock) return "—";
+                        return <input
+                          className="warehouse-low-stock-input"
+                          key={`${stock.id}-${stock.version}`}
+                          type="number"
+                          min="0"
+                          step="1"
+                          aria-label={`حد التنبيه للصنف ${product.name}`}
+                          title="احفظ القيمة بمغادرة الحقل"
+                          defaultValue={stock.lowStockThreshold || 0}
+                          disabled={savingThresholdId === stock.id}
+                          onBlur={(event) => saveLowStockThreshold(stock, event.target.value)}
+                          onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
+                          onClick={(event) => event.stopPropagation()}
+                        />;
+                      })()}</td>
 
                       {isAdmin && <td>
                         {(() => {
@@ -650,7 +697,7 @@ export default function Warehouses({
 
                   {localProducts.length === 0 && (
                     <tr>
-                      <td colSpan={isAdmin ? 10 : 7}>
+                      <td colSpan={isAdmin ? 11 : 8}>
                         <div className="empty">
                           <Package size={23} />
                           مفيش أصناف مطابقة للبحث في المخزن ده.

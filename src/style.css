@@ -7143,6 +7143,48 @@ html[data-theme="dark"] {
 }
 html[data-theme="dark"] body { background: var(--app-bg); color: var(--text); }
 html[data-theme="dark"] .owner-navbar { background: rgba(15, 27, 45, .97); border-color: var(--border); box-shadow: var(--shadow); }
+
+.low-stock-nav-badge {
+  display: inline-flex !important;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  min-width: 20px !important;
+  padding: 0;
+  border-radius: 50%;
+  background: #d92d3a;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+.warehouse-low-stock-input {
+  width: 74px;
+  min-width: 0;
+  padding: 6px 7px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: center;
+  direction: ltr;
+}
+.warehouse-low-stock-input:focus { border-color: var(--primary); outline: 2px solid #2864eb22; }
+.low-stock-toolbar { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+.low-stock-toolbar .local-search { flex: 1; min-width: 220px; }
+.low-stock-toolbar select { min-width: 180px; min-height: 42px; padding: 7px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); }
+.low-stock-table { width: 100%; border-collapse: collapse; }
+.low-stock-table th, .low-stock-table td { padding: 12px; border: 1px solid var(--border); text-align: right; }
+.low-stock-table th { background: var(--surface-muted, #f2f5fa); }
+.low-stock-current { color: #c62835; font-weight: 800; }
+.low-stock-page .page-heading h1 { display: flex; align-items: center; gap: 10px; }
+.low-stock-page .page-heading h1 svg { color: #d92d3a; }
+@media (max-width: 700px) {
+  .low-stock-toolbar { align-items: stretch; flex-direction: column; }
+  .low-stock-toolbar .local-search, .low-stock-toolbar select { width: 100%; min-width: 0; }
+}
 html[data-theme="dark"] .owner-nav-list .nav-item:not(.active) { background: #1c2e47; color: var(--text); border-color: var(--border); }
 html[data-theme="dark"] .owner-nav-list .nav-item:not(.active):hover { background: var(--primary-soft); color: #bdd7ff; }
 html[data-theme="dark"] .owner-nav-list .nav-item.active { background: #2f67bd; color: #fff; }
@@ -7229,4 +7271,65 @@ html[data-theme="dark"] .app-form-dialog-body { background: var(--surface); }
 .invoice-create-table-scroll { overflow-x: auto !important; }
 @media (max-width: 1150px) {
   .invoice-create-workspace { grid-template-columns: minmax(0, 1fr) !important; }
+}
+
+/* Compact invoice editors: keep the search panel small and the invoice readable. */
+.retail-sales-grid { grid-template-columns: minmax(270px, .55fr) minmax(0, 1.45fr) !important; gap: 14px !important; }
+.invoice-create-workspace { gap: 14px !important; }
+:is(.invoice-create-page, .retail-sales-page) :is(.invoice-editor-info, .invoice-editor-products, .invoice-editor-cart) {
+  padding: clamp(12px, 1.4vw, 18px) !important;
+}
+.invoice-create-page { gap: 14px !important; }
+.invoice-create-page .page-heading h1 { font-size: clamp(21px, 2vw, 27px) !important; }
+:is(.invoice-create-page, .retail-sales-page) .invoice-editor-info { gap: 10px 14px !important; }
+:is(.invoice-create-page, .retail-sales-page) .invoice-editor-info .MuiInputBase-root { min-height: 40px !important; }
+
+:is(.invoice-create-table, .retail-cart-table, .invoice-create-products-table, .invoice-editor-results-table).MuiTable-root {
+  width: 100% !important;
+  min-width: 0 !important;
+  table-layout: fixed !important;
+}
+:is(.invoice-create-table-scroll, .retail-cart-table-scroll, .invoice-create-products-table-scroll, .invoice-editor-results-scroll) {
+  overflow-x: auto !important;
+}
+:is(.invoice-create-table, .retail-cart-table) :is(thead tr, .invoice-cart-item-row) > .MuiTableCell-root {
+  padding: 7px 6px !important;
+  min-height: 0 !important;
+  line-height: 1.35 !important;
+  font-size: 13px !important;
+  overflow-wrap: normal !important;
+}
+.invoice-create-page .invoice-create-table .MuiTableRow-root.invoice-cart-item-row { height: auto !important; }
+:is(.invoice-create-table, .retail-cart-table) :is(thead tr, .invoice-cart-item-row) > .MuiTableCell-root:nth-child(1) { width: 5% !important; }
+:is(.invoice-create-table, .retail-cart-table) :is(thead tr, .invoice-cart-item-row) > .MuiTableCell-root:nth-child(2) { width: 25% !important; }
+:is(.invoice-create-table, .retail-cart-table) :is(thead tr, .invoice-cart-item-row) > .MuiTableCell-root:nth-child(3) { width: 16% !important; }
+:is(.invoice-create-table, .retail-cart-table) :is(thead tr, .invoice-cart-item-row) > .MuiTableCell-root:nth-child(4) { width: 11% !important; }
+:is(.invoice-create-table, .retail-cart-table) :is(thead tr, .invoice-cart-item-row) > .MuiTableCell-root:nth-child(5) { width: 16% !important; }
+:is(.invoice-create-table, .retail-cart-table) :is(thead tr, .invoice-cart-item-row) > .MuiTableCell-root:nth-child(6) { width: 20% !important; }
+:is(.invoice-create-table, .retail-cart-table) :is(thead tr, .invoice-cart-item-row) > .MuiTableCell-root:nth-child(7) { width: 7% !important; }
+:is(.invoice-create-table, .retail-cart-table) .invoice-cart-item-row > .MuiTableCell-root:nth-child(5),
+:is(.invoice-create-table, .retail-cart-table) .invoice-cart-item-row > .MuiTableCell-root:nth-child(6) {
+  white-space: nowrap !important;
+  font-variant-numeric: tabular-nums;
+}
+.invoice-cart-item-row { cursor: pointer; }
+.invoice-cart-item-row:focus-visible, .invoice-product-choice:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+:is(.invoice-create-page, .retail-sales-page) .invoice-cart-item-row .MuiInputBase-root {
+  min-height: 34px !important;
+  width: min(100%, 72px) !important;
+}
+:is(.invoice-create-page, .retail-sales-page) .invoice-cart-item-row .MuiInputBase-input {
+  padding: 6px 7px !important;
+  text-align: center;
+}
+.invoice-item-note-indicator { display: block; margin-top: 2px; color: var(--text-muted); font-size: 11px; }
+:is(.invoice-create-products-table, .invoice-editor-results-table) .MuiTableCell-root { padding: 8px 6px !important; font-size: 13px !important; }
+.invoice-product-choice { cursor: pointer; }
+.invoice-product-choice:hover { background: var(--primary-soft) !important; }
+.invoice-product-choice[aria-disabled="true"] { cursor: not-allowed; opacity: .55; }
+@media (max-width: 1100px) {
+  .retail-sales-grid, .invoice-create-workspace { grid-template-columns: minmax(0, 1fr) !important; }
+}
+@media (max-width: 680px) {
+  :is(.invoice-create-table, .retail-cart-table).MuiTable-root { min-width: 650px !important; }
 }
