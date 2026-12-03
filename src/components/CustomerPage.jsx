@@ -31,7 +31,7 @@ export default function CustomerPage({
   customer,
   invoices = [],
   invoiceSummary = null,
-  transactions = [],
+  transactionSummary = null,
   accountEntries = [],
   onBack,
   onOpenPrices,
@@ -57,10 +57,6 @@ export default function CustomerPage({
     [customer.otherWalletName || "محفظة أخرى", customer.otherWalletNumber],
   ].filter(([, value]) => value);
 
-  const customerTransactions = transactions.filter(
-    (transaction) => String(transaction.customerId) === String(customer.id),
-  );
-
   const invoiceTotal = invoiceSummary ? Number(invoiceSummary.invoiceTotal || 0) : customerInvoices.filter((invoice) => !invoice.isReturn).reduce(
     (sum, invoice) => sum + Number(invoice.total || 0),
     0,
@@ -78,12 +74,11 @@ export default function CustomerPage({
     0,
   );
   const invoiceRemaining = Math.max(accountNet, 0);
-  const receiptTotal = customerTransactions
-    .filter((transaction) => transaction.cashDirection === "IN")
-    .reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
+  const receiptTotal = Number(transactionSummary?.received || 0);
+  const transactionCount = Number(transactionSummary?.count || 0);
   const paymentRate = netInvoiceTotal > 0 ? Math.min(100, Math.round((paidTotal / netInvoiceTotal) * 100)) : null;
   const hasHistory = Number(invoiceSummary?.invoiceCount ?? customerInvoices.length) > 0
-    || customerTransactions.length > 0 || purchaseTotal > 0;
+    || transactionCount > 0 || purchaseTotal > 0;
   const rating = !hasHistory
     ? { label: "بيانات غير كافية", tone: "neutral", description: "سجّل فواتير أو معاملات للعميل عشان يظهر تقييم واقعي." }
     : netInvoiceTotal <= 0
@@ -181,7 +176,7 @@ export default function CustomerPage({
         </div>
         <div className="stat-card customer-profile-stat">
           <div className="stat-top"><span>عدد المعاملات</span><ReceiptText size={21} /></div>
-          <strong>{customerTransactions.length}</strong>
+          <strong>{transactionCount}</strong>
           <span>تحصيلات وحركات مسجلة</span>
         </div>
       </div>

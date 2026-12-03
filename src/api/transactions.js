@@ -52,8 +52,10 @@ export const toTransactionView = (transaction) => ({
 export const listTransactions = async () =>
   (await api.transactions.list()).map(toTransactionView);
 
-export const listCustomerTransactions = async (customerId) =>
-  (await api.transactions.forCustomer(customerId)).map(toTransactionView);
+export const listCustomerTransactions = async (customerId, page = 0, size = 25, filters = {}) => {
+  const result = await api.transactions.forCustomer(customerId, { ...filters, page, size });
+  return { ...result, content: (result.content || []).map(toTransactionView) };
+};
 
 export const createTransaction = async (payload, receiptFile) =>
   toTransactionView(await api.transactions.create(payload, receiptFile));

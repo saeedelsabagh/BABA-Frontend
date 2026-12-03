@@ -169,7 +169,8 @@ export const api = {
   transactions: {
     list: () => request("/api/transactions"),
     page: (params) => request(`/api/transactions/page${query(params)}`),
-    forCustomer: (id) => request(`/api/customers/${id}/transactions`),
+    forCustomer: (id, params) => request(`/api/customers/${id}/transactions${query(params)}`),
+    summaryForCustomer: (id, params) => request(`/api/customers/${id}/transactions/summary${query(params)}`),
     create: (data, receipt, customerId) => upload(customerId ? `/api/customers/${customerId}/transactions` : "/api/transactions", data, receipt),
     update: (id, data, receipt, customerId) => upload(customerId ? `/api/customers/${customerId}/transactions/${id}` : `/api/transactions/${id}`, data, receipt, "PUT"),
     remove: (id, customerId) => request(customerId ? `/api/customers/${customerId}/transactions/${id}` : `/api/transactions/${id}`, { method: "DELETE" }),

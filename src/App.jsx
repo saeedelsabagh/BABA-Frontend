@@ -43,7 +43,7 @@ import StockMovements from "./components/StockMovements.jsx";
 import LowStock from "./components/LowStock.jsx";
 import { api } from "./api/baba.js";
 import { toInvoiceView } from "./api/invoices.js";
-import { createTransaction, updateTransaction, updateCustomerTransaction, listCustomerTransactions, createCustomerTransaction } from "./api/transactions.js";
+import { createTransaction, updateTransaction, updateCustomerTransaction, createCustomerTransaction } from "./api/transactions.js";
 
 const nav = [
   ["الرئيسية", "dashboard", LayoutDashboard],
@@ -112,7 +112,7 @@ export default function App({ currentUser, onLogout }) {
   const [returnsWaste, setReturnsWaste] = useState([]);
   const [dashboardSummary, setDashboardSummary] = useState(null);
   const [invoicePaymentSummary, setInvoicePaymentSummary] = useState({});
-  const [customerTransactions, setCustomerTransactions] = useState([]);
+  const [customerTransactionSummary, setCustomerTransactionSummary] = useState(null);
   const [customerAccountEntries, setCustomerAccountEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -199,11 +199,9 @@ export default function App({ currentUser, onLogout }) {
           setSelectedCustomer(refreshedCustomer);
           setSelectedCustomerId(String(refreshedCustomer.id));
           setPricesCustomer((current) => current?.id === refreshedCustomer.id ? refreshedCustomer : current);
-          if (["customer-detail", "customer-transactions"].includes(page)) {
-            setCustomerTransactions(await listCustomerTransactions(refreshedCustomer.id));
-          }
           if (page === "customer-detail") {
             setCustomerAccountEntries(await api.customers.ledger(refreshedCustomer.id));
+            setCustomerTransactionSummary(await api.transactions.summaryForCustomer(refreshedCustomer.id));
           }
           if (page === "customer-detail") {
             setCustomerInvoiceSummary(await api.invoices.customerSummary(refreshedCustomer.id));
@@ -212,7 +210,7 @@ export default function App({ currentUser, onLogout }) {
           setSelectedCustomer(null);
           setSelectedCustomerId("");
           setPricesCustomer(null);
-          setCustomerTransactions([]);
+          setCustomerTransactionSummary(null);
           setCustomerAccountEntries([]);
           setCustomerInvoiceSummary(null);
         }
@@ -271,6 +269,7 @@ export default function App({ currentUser, onLogout }) {
     setSelectedCustomer(customer);
     setSelectedCustomerId(String(customer.id));
     setCustomerInvoiceSummary(null);
+    setCustomerTransactionSummary(null);
     if (destination === "prices") {
       setPricesCustomer(customer);
       setPage("customer-prices");
@@ -466,7 +465,7 @@ export default function App({ currentUser, onLogout }) {
         <CustomerPage
           customer={selectedCustomer}
           invoiceSummary={customerInvoiceSummary}
-          transactions={customerTransactions}
+          transactionSummary={customerTransactionSummary}
           accountEntries={customerAccountEntries}
           onBack={() => setPage("customers")}
           onOpenPrices={() => {
@@ -502,7 +501,6 @@ export default function App({ currentUser, onLogout }) {
       "customer-transactions": (
         <CustomerTransactions
           customer={selectedCustomer}
-          transactions={customerTransactions}
           onBack={() => setPage("customer-detail")} onCreate={createCustomerTransaction} onUpdate={editCustomerTransaction} onDelete={removeTransaction} onRefresh={refreshData}
         />
       ),

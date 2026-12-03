@@ -1,5 +1,5 @@
 import FormDialog from "./FormDialog.jsx";
-﻿import { useState } from "react";
+﻿import { useCallback, useEffect, useState } from "react";
 import { Fragment } from "react";
 import { MuiInput, MuiSelect } from "./MuiControls.jsx";
 import NoteField from "./NoteField.jsx";
@@ -15,15 +15,15 @@ import {
 
 import { ArrowRight, Pencil, Trash2, Printer } from "lucide-react";
 import { printTransaction } from "../printTransaction.js";
-import { currentLocalDateTime } from "../api/transactions.js";
-import InfiniteLoadMore, { useInfiniteList } from "./InfiniteLoadMore.jsx";
+import { currentLocalDateTime, listCustomerTransactions } from "../api/transactions.js";
+import { api } from "../api/baba.js";
+import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
 
 const money = (n) =>
   `${Number(n || 0).toLocaleString("en-US")} ج.م`;
 
 export default function CustomerTransactions({
   customer,
-  transactions = [],
   onBack,
   onCreate,
   onUpdate,
@@ -38,6 +38,26 @@ export default function CustomerTransactions({
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [form, setForm] = useState({ type: "INCOME", invoiceId: "", paymentMethod: "CASH", amount: "", reference: "", notes: "", paymentMethodDetails: "", createdAt: currentLocalDateTime() });
+  const [summary, setSummary] = useState(null);
+  const fetchPage = useCallback((page, size) => customer?.id
+    ? listCustomerTransactions(customer.id, page, size, { fromDate, toDate })
+    : Promise.resolve({ content: [], totalElements: 0, hasNext: false }), [customer?.id, fromDate, toDate]);
+  const { items: rows, totalCount, hasMore, loading, error, loadMore, reload } = useBackendInfiniteList(
+    fetchPage, `${customer?.id || ""}|${fromDate}|${toDate}`,
+  );
+  useEffect(() => {
+    if (!customer?.id) return undefined;
+    let active = true;
+    setSummary(null);
+    api.transactions.summaryForCustomer(customer.id, { fromDate, toDate })
+      .then((result) => { if (active) setSummary(result); })
+      .catch(() => { if (active) setSummary(null); });
+    return () => { active = false; };
+  }, [customer?.id, fromDate, toDate]);
+  const reloadTransactions = async () => {
+    await reload();
+    setSummary(await api.transactions.summaryForCustomer(customer.id, { fromDate, toDate }));
+  };
 
   const save = async (event) => {
     event.preventDefault();
@@ -57,6 +77,7 @@ export default function CustomerTransactions({
       if (editingTransaction) await onUpdate(customer.id, editingTransaction.id, payload, receipt);
       else await onCreate(customer.id, payload, receipt);
       await onRefresh?.();
+      await reloadTransactions();
       setEditingTransaction(null);
       setForm({ type: "INCOME", invoiceId: "", paymentMethod: "CASH", amount: "", reference: "", notes: "", paymentMethodDetails: "", createdAt: currentLocalDateTime() });
       setReceipt(null);
@@ -88,15 +109,9 @@ export default function CustomerTransactions({
 
   const removeTransaction = async (transaction) => {
     if (!window.confirm(`حذف المعاملة رقم ${transaction.id}؟`)) return;
-    try { await onDelete(transaction.id, customer.id); }
+    try { await onDelete(transaction.id, customer.id); await reloadTransactions(); }
     catch (error) { alert(error.message || "تعذر حذف المعاملة"); }
   };
-  const rows = customer ? transactions.filter(
-    (transaction) => String(transaction.customerId) === String(customer.id)
-      && (!fromDate || transaction.date >= fromDate)
-      && (!toDate || transaction.date <= toDate),
-  ) : [];
-  const { visibleItems, hasMore, loadMore } = useInfiniteList(rows, `${customer?.id || ""}|${fromDate}|${toDate}`);
 
   if (!customer) {
     return (
@@ -104,13 +119,8 @@ export default function CustomerTransactions({
     );
   }
 
-  const received = rows
-    .filter((transaction) => transaction.cashDirection === "IN")
-    .reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
-
-  const spent = rows
-    .filter((transaction) => transaction.cashDirection === "OUT")
-    .reduce((sum, transaction) => sum + Number(transaction.amount || 0), 0);
+  const received = Number(summary?.received || 0);
+  const spent = Number(summary?.spent || 0);
 
   const net = received - spent;
 
@@ -177,7 +187,7 @@ export default function CustomerTransactions({
           <h2>سجل المعاملات</h2>
 
           <span className="muted customer-transactions-count">
-            {rows.length} معاملة
+            {summary?.count ?? totalCount} معاملة
           </span>
         </div>
 
@@ -201,7 +211,7 @@ export default function CustomerTransactions({
             </TableHead>
 
             <TableBody>
-              {visibleItems.map((transaction, index) => (
+              {rows.map((transaction, index) => (
                 <Fragment key={transaction.id}><TableRow>
                   <TableCell>{index + 1}</TableCell>
 
@@ -249,13 +259,13 @@ export default function CustomerTransactions({
                 </TableRow>{transaction.note && <TableRow className="note-table-row"><TableCell colSpan={7}><strong>ملاحظات المعاملة:</strong> {transaction.note}</TableCell></TableRow>}</Fragment>
               ))}
 
-              {!rows.length && (
+              {!loading && !rows.length && (
                 <TableRow>
                   <TableCell
                     colSpan={7}
                     className="empty-state customer-transactions-empty"
                   >
-                    لا توجد معاملات لهذا العميل.
+                    {error || "لا توجد معاملات لهذا العميل."}
                   </TableCell>
                 </TableRow>
               )}
@@ -263,14 +273,14 @@ export default function CustomerTransactions({
           </Table>
         </div>
 
-        <InfiniteLoadMore hasMore={hasMore} onLoadMore={loadMore} loadedCount={visibleItems.length} totalCount={rows.length} />
+        <InfiniteLoadMore hasMore={hasMore} onLoadMore={loadMore} loadedCount={rows.length} totalCount={totalCount} />
 
         <div className="table-summary customer-transactions-summary">
           <div>
             <span>إجمالي الاستلام</span>
 
             <strong className="customer-transaction-received">
-              {money(received)}
+              {summary ? money(received) : "—"}
             </strong>
           </div>
 
@@ -278,7 +288,7 @@ export default function CustomerTransactions({
             <span>إجمالي الصرف</span>
 
             <strong className="customer-transaction-spent">
-              {money(spent)}
+              {summary ? money(spent) : "—"}
             </strong>
           </div>
 
@@ -292,7 +302,7 @@ export default function CustomerTransactions({
                   : "customer-transaction-spent"
               }
             >
-              {money(net)}
+              {summary ? money(net) : "—"}
             </strong>
           </div>
         </div>
