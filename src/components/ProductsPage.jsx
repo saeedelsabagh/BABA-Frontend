@@ -17,6 +17,11 @@ import {
 const money = (value) =>
   `${Number(value || 0).toLocaleString("en-US")} ج.م`;
 const emptyProduct = { name: "", unit: "قطعة", code: "", description: "", purchasePrice: "", wholesalePrice: "", retailPrice: "", quantity: "", lowStockThreshold: "0" };
+const compactName = (name) => name.replace(/\s+/g, "");
+const normalizeName = (name) => name.trim().replace(/\s+/g, " ");
+const matchesProductSearch = (product, query) =>
+  `${product.id} ${product.name} ${product.unit}`.toLowerCase().includes(query) ||
+  compactName(product.name.toLowerCase()).includes(compactName(query));
 
 export default function Warehouses({
   isAdmin = false,
@@ -61,11 +66,7 @@ export default function Warehouses({
     if (!query) return [];
 
     return products
-      .filter((product) =>
-        `${product.id} ${product.name} ${product.unit}`
-          .toLowerCase()
-          .includes(query),
-      )
+      .filter((product) => matchesProductSearch(product, query))
       .map((product) => ({
         ...product,
         locations: warehouses
@@ -85,9 +86,7 @@ export default function Warehouses({
     const query = warehouseSearch.trim().toLowerCase();
 
     return products.filter((product) => {
-      const matchesSearch = `${product.id} ${product.name} ${product.unit}`
-        .toLowerCase()
-        .includes(query);
+      const matchesSearch = matchesProductSearch(product, query);
 
       return selectedWarehouse.stockItems?.some((row) => row.productId === product.id) && matchesSearch;
     });
@@ -144,7 +143,7 @@ export default function Warehouses({
   const addProduct = async (event) => {
     event.preventDefault();
     if (!selectedWarehouse) return alert("اختار مخزن الأول.");
-    const name = productForm.name.trim();
+    const name = normalizeName(productForm.name);
     const quantity = Number(productForm.quantity);
     const purchasePrice = Number(productForm.purchasePrice);
     const wholesalePrice = Number(productForm.wholesalePrice);
@@ -152,7 +151,7 @@ export default function Warehouses({
     const lowStockThreshold = Number(productForm.lowStockThreshold || 0);
     if (!Number.isSafeInteger(quantity) || quantity < 0
         || !Number.isSafeInteger(lowStockThreshold) || lowStockThreshold < 0
-        || !name || products.some((item) => item.name.trim().toLowerCase() === name.toLowerCase())
+        || !name || products.some((item) => compactName(item.name) === compactName(name))
         || !Number.isFinite(purchasePrice) || purchasePrice < 0
         || !Number.isFinite(wholesalePrice) || wholesalePrice < 0
         || !Number.isFinite(retailPrice) || retailPrice < 0) {
@@ -200,7 +199,7 @@ export default function Warehouses({
 
   const saveProduct = async (event) => {
     event.preventDefault();
-    const name = editingProduct.name.trim();
+    const name = normalizeName(editingProduct.name);
     const quantity = Number(editingProduct.quantity);
     const purchasePrice = Number(editingProduct.purchasePrice);
     const wholesalePrice = Number(editingProduct.wholesalePrice);
@@ -618,7 +617,7 @@ export default function Warehouses({
                           const stock = selectedWarehouse.stockItems?.find((row) => row.productId === product.id);
                           if (!stock) return "—";
                           return editingSupplierId === stock.id ? (
-                            supplierOptions.length === 0 ? <span className="muted">سجل سعر التاجر للصنف أولًا</span> : <select
+                            supplierOptions.length === 0 ? <span className="muted">لا يوجد تجار جملة متاحون</span> : <select
                               autoFocus
                               aria-label={`تاجر شراء ${product.name}`}
                               value={stock.valuationSupplierId || ""}
@@ -628,7 +627,7 @@ export default function Warehouses({
                               <option value="">اختر التاجر</option>
                               {supplierOptions.map((option) => (
                                 <option key={option.supplierId} value={option.supplierId}>
-                                  {option.supplierName} · {money(option.price)}
+                                  {option.supplierName} · {option.price == null ? "سعر يدوي" : money(option.price)}
                                 </option>
                               ))}
                             </select>

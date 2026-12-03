@@ -6,7 +6,7 @@ import NoteField from "./NoteField.jsx";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const money = (value) => `${Number(value || 0).toLocaleString("en-US")} ج.م`;
-const emptyForm = () => ({ type: "RETURN", invoiceType: "", customerId: "", customerName: "", invoiceDate: today(), invoiceItemId: "", productId: "", warehouseId: "", quantity: "1", operationDate: today(), referenceNumber: "", notes: "" });
+const emptyForm = () => ({ type: "RETURN", customerId: "", customerName: "", productId: "", warehouseId: "", quantity: "1", operationDate: today(), referenceNumber: "", notes: "" });
 const typeLabel = (type) => type === "WASTE" ? "عملية تالف" : "عملية مرتجع";
 const typeColor = (type) => type === "WASTE" ? "waste" : "return";
 
@@ -28,8 +28,6 @@ export default function ReturnsWaste({ products = [], warehouses = [], customers
   const [dialogOpen, setDialogOpen] = useState(false);
   const [selected, setSelected] = useState(null);
   const [details, setDetails] = useState(null);
-  const [saleItems, setSaleItems] = useState([]);
-  const [searchingSaleItems, setSearchingSaleItems] = useState(false);
   const [form, setForm] = useState(emptyForm());
   const [customerSearch, setCustomerSearch] = useState("");
   const [productSearch, setProductSearch] = useState("");
@@ -61,46 +59,16 @@ export default function ReturnsWaste({ products = [], warehouses = [], customers
     : Number(selectedProduct?.costPrice || selectedProduct?.purchasePrice || 0);
   const estimatedTotal = estimatedUnitPrice * Number(form.quantity || 0);
 
-  const openCreate = (type = "RETURN") => { setSelected(null); setSaleItems([]); setCustomerSearch(""); setProductSearch(""); setForm({ ...emptyForm(), type }); setDialogOpen(true); };
+  const openCreate = (type = "RETURN") => { setSelected(null); setCustomerSearch(""); setProductSearch(""); setForm({ ...emptyForm(), type }); setDialogOpen(true); };
   const openEdit = (operation) => {
     setSelected(operation);
-    const totalSold = Number(operation.invoiceItemQuantity || operation.quantity);
-    const totalReturned = Number(operation.returnedQuantity || operation.quantity);
-    const otherReturned = Math.max(0, totalReturned - Number(operation.quantity || 0));
-    setSaleItems(operation.invoiceItemId ? [{
-      invoiceItemId: operation.invoiceItemId, invoiceId: operation.invoiceId, invoiceNumber: operation.invoiceNumber,
-      invoiceDate: operation.invoiceDate, invoiceType: operation.invoiceType, customerId: operation.customerId,
-      customerName: operation.customerName, productId: operation.productId, productName: operation.productName,
-      unit: operation.unit, soldQuantity: operation.invoiceItemQuantity,
-      returnedQuantity: otherReturned,
-      availableQuantity: Math.max(0, totalSold - totalReturned), unitPrice: operation.soldUnitPrice,
-    }] : []);
     setCustomerSearch(operation.customerName || "");
     setProductSearch(operation.productName || "");
-    setForm({ type: operation.type, invoiceType: operation.invoiceType || "", customerId: operation.customerId ? String(operation.customerId) : "", customerName: operation.customerName || "", invoiceDate: operation.invoiceDate || operation.operationDate, invoiceItemId: operation.invoiceItemId ? String(operation.invoiceItemId) : "", productId: String(operation.productId), warehouseId: String(operation.warehouseId), quantity: String(operation.quantity), operationDate: operation.operationDate, referenceNumber: operation.referenceNumber || "", notes: operation.notes || "" });
+    setForm({ type: operation.type, customerId: operation.customerId ? String(operation.customerId) : "", customerName: operation.customerName || "", productId: String(operation.productId), warehouseId: String(operation.warehouseId), quantity: String(operation.quantity), operationDate: operation.operationDate, referenceNumber: operation.referenceNumber || "", notes: operation.notes || "" });
     setDialogOpen(true);
   };
   const closeDialog = () => { if (!busy) { setDialogOpen(false); setSelected(null); } };
   const updateForm = (key, value) => setForm((previous) => ({ ...previous, [key]: value }));
-
-  const findInvoiceItems = async () => {
-    if (!form.invoiceDate) return alert("حدد تاريخ الفاتورة أولًا.");
-    if (customerSearch.trim() && !form.customerId) return alert("اختار العميل بالاسم من الاقتراحات عشان النظام يحدد نوعه تلقائيًا.");
-    setSearchingSaleItems(true);
-    try {
-      const rows = await api.returnsWaste.saleItems({ date: form.invoiceDate, customerId: form.customerId || undefined });
-      setSaleItems(rows);
-      if (!rows.length) alert("مفيش أصناف متاحة للإرجاع في فواتير التاريخ والعميل المحددين.");
-    } catch (error) { alert(error.message || "تعذر البحث في الفواتير."); }
-    finally { setSearchingSaleItems(false); }
-  };
-
-  const chooseSaleItem = (itemId) => {
-    const item = saleItems.find((row) => String(row.invoiceItemId) === String(itemId));
-    const warehouseId = item?.warehouseId ? String(item.warehouseId) : "";
-    setForm((previous) => ({ ...previous, invoiceItemId: itemId, productId: item ? String(item.productId) : "", customerName: item?.customerName || previous.customerName, customerId: item?.customerId ? String(item.customerId) : "", invoiceType: item?.invoiceType || "", warehouseId, referenceNumber: item?.invoiceNumber || "", quantity: "1" }));
-    setCustomerSearch(item?.customerName || "قطاعي بدون اسم عميل");
-  };
 
   const save = async (event) => {
     event.preventDefault();
@@ -108,7 +76,7 @@ export default function ReturnsWaste({ products = [], warehouses = [], customers
     if (customerSearch.trim() && !form.customerId) return alert("اختار العميل من الاقتراحات عشان يتسجل المرتجع على حسابه.");
     setBusy(true);
     try {
-      const payload = { ...form, ...(!selected && form.type === "WASTE" ? { operationDate: today(), referenceNumber: null } : {}), productId: form.productId ? Number(form.productId) : null, warehouseId: Number(form.warehouseId), quantity: Number(form.quantity), invoiceItemId: form.type === "RETURN" && form.invoiceItemId ? Number(form.invoiceItemId) : null, customerId: form.customerId ? Number(form.customerId) : null };
+      const payload = { ...form, ...(!selected && form.type === "WASTE" ? { operationDate: today(), referenceNumber: null } : {}), productId: form.productId ? Number(form.productId) : null, warehouseId: Number(form.warehouseId), quantity: Number(form.quantity), customerId: form.customerId ? Number(form.customerId) : null };
       if (selected) await api.returnsWaste.update(selected.id, payload);
       else await api.returnsWaste.create(payload);
       await reload();
@@ -173,7 +141,7 @@ export default function ReturnsWaste({ products = [], warehouses = [], customers
       <DialogContent className="returns-waste-form">
         <label>نوع العملية<select required value={form.type} onChange={(event) => updateForm("type", event.target.value)}><option value="RETURN">مرتجع — إضافة للمخزون</option><option value="WASTE">تالف — خصم من المخزون</option></select></label>
         {form.type === "RETURN" && <>
-          <label>اسم العميل<input value={customerSearch} list="returns-waste-customer-options" placeholder="اكتب اسم العميل..." onChange={(event) => { const value = event.target.value; setCustomerSearch(value); const match = customers.find((customer) => customer.name.trim().toLocaleLowerCase("ar-EG") === value.trim().toLocaleLowerCase("ar-EG")); updateForm("customerId", match ? String(match.id) : ""); updateForm("customerName", value); updateForm("invoiceType", match?.category || ""); }} /><datalist id="returns-waste-customer-options">{customers.map((customer) => <option key={customer.id} value={customer.name} />)}</datalist></label>
+          <label>اسم العميل<input value={customerSearch} list="returns-waste-customer-options" placeholder="اكتب اسم العميل..." onChange={(event) => { const value = event.target.value; setCustomerSearch(value); const match = customers.find((customer) => customer.name.trim().toLocaleLowerCase("ar-EG") === value.trim().toLocaleLowerCase("ar-EG")); updateForm("customerId", match ? String(match.id) : ""); updateForm("customerName", value); }} /><datalist id="returns-waste-customer-options">{customers.map((customer) => <option key={customer.id} value={customer.name} />)}</datalist></label>
           <label>اسم الصنف<input required value={productSearch} list="returns-waste-product-options" placeholder="اكتب اسم الصنف أو كوده" onChange={(event) => { const value = event.target.value; setProductSearch(value); const match = products.find((product) => product.name.trim().toLocaleLowerCase("ar-EG") === value.trim().toLocaleLowerCase("ar-EG") || String(product.code || "").trim().toLocaleLowerCase("ar-EG") === value.trim().toLocaleLowerCase("ar-EG")); updateForm("productId", match ? String(match.id) : ""); }} /><datalist id="returns-waste-product-options">{products.map((product) => <option key={product.id} value={product.name}>{product.code || ""}</option>)}</datalist></label>
           <p className="returns-waste-retail-hint">المرتجع هيتسجل كمستند فاتورة أحمر. السعر بيتحدد تلقائيًا من سعر العميل أو سعر القطاعي، ورقم المستند بيتولد عند الحفظ.</p>
         </>}

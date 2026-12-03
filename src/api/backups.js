@@ -16,6 +16,9 @@ export const backups = {
   pending: () => api.request(`${base}/pending`),
   all: () => api.request(base),
   claim: (name) => api.request(`${namePath(name)}/claim`, { method: "POST" }),
+  claimState: (name, claim) => api.request(`${namePath(name)}/claim`, {
+    headers: { "X-BABA-Backup-Claim": claim.token },
+  }),
   complete: (name, claim) => api.request(`${namePath(name)}/complete`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ token: claim.token, sizeBytes: claim.sizeBytes, sha256: claim.sha256 }),
@@ -53,34 +56,54 @@ export async function saveDirectoryHandle(handle, accountKey) {
   });
 }
 
+async function matchesSavedFile(directory, name, claim) {
+  try {
+    const file = await (await directory.getFileHandle(name)).getFile();
+    const hash = await createSHA256();
+    const reader = file.stream().getReader();
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      hash.update(value);
+    }
+    return size === claim.sizeBytes && hash.digest() === claim.sha256;
+  } catch { return false; }
+}
+
 export async function saveVerifiedBackup(entry, directory, accountKey) {
   const run = async () => {
     const storageKey = `baba.backupClaim.${accountKey}.${entry.name}`;
     let claim;
     try { claim = JSON.parse(localStorage.getItem(storageKey) || "null"); } catch { claim = null; }
     if (claim) {
-      try {
-        const file = await (await directory.getFileHandle(entry.name)).getFile();
-        const hash = await createSHA256();
-        const reader = file.stream().getReader();
-        let size = 0;
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          size += value.byteLength;
-          hash.update(value);
-        }
-        if (size === claim.sizeBytes && hash.digest() === claim.sha256) {
+      if (await matchesSavedFile(directory, entry.name, claim)) {
+        try {
           await backups.complete(entry.name, claim);
           localStorage.removeItem(storageKey);
           return;
+        } catch (error) {
+          const state = await backups.claimState(entry.name, claim);
+          if (state.status === "COMPLETED") {
+            localStorage.removeItem(storageKey);
+            return;
+          }
+          if (state.status === "IN_PROGRESS" && state.served) throw error;
         }
-      } catch { /* Missing or incomplete local file; release and retry. */ }
+      }
       await backups.release(entry.name, claim);
       localStorage.removeItem(storageKey);
     }
     claim = await backups.claim(entry.name);
     localStorage.setItem(storageKey, JSON.stringify(claim));
+    const previous = await backups.claimState(entry.name, claim);
+    if (previous.status === "IN_PROGRESS" && previous.served
+        && await matchesSavedFile(directory, entry.name, claim)) {
+      await backups.complete(entry.name, claim);
+      localStorage.removeItem(storageKey);
+      return;
+    }
     let writer;
     let saved = false;
     try {
