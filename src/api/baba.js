@@ -1,5 +1,8 @@
 import { clearSession } from "./authSession.js";
-const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8081";
+const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
+const API_BASE_URL = (configuredApiUrl || (import.meta.env.DEV ? "http://localhost:8081" : ""))
+  .replace(/\/+$/, "")
+  .replace(/\/api$/, "");
 
 const arabicApiError = (message, status) => {
   const text = String(message || "").trim();
