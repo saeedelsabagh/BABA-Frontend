@@ -306,7 +306,7 @@ export default function App({ currentUser, onLogout }) {
 
   const addInvoice = async (invoice, keepCustomerContext = false) => {
     await api.invoices.create(invoice);
-    if (invoice.direction === "PURCHASE") setPage("all-invoices");
+    if (invoice.direction === "PURCHASE") setPage("invoices");
     else if (keepCustomerContext && selectedCustomerId) setPage("customer-invoices");
     else setPage("draft-invoices");
     setInvoiceForCustomer(false);
