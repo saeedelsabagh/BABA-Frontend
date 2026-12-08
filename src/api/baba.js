@@ -1,4 +1,5 @@
 import { clearSession } from "./authSession.js";
+import { beginButtonRequest } from "../buttonActionGuard.js";
 const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
 const API_BASE_URL = (configuredApiUrl || (import.meta.env.DEV ? "http://localhost:8081" : ""))
   .replace(/\/+$/, "")
@@ -55,6 +56,8 @@ async function ensureCsrf(force = false) {
  return csrfPending;
 }
 async function request(path, options = {}) {
+ const finishButtonRequest = beginButtonRequest();
+ try {
  const method = (options.method || "GET").toUpperCase();
  const unsafe = !["GET", "HEAD", "OPTIONS"].includes(method);
  const authRequest = ["/api/auth/login", "/api/auth/register"].includes(path);
@@ -80,6 +83,9 @@ async function request(path, options = {}) {
  const body = await response.json().catch(() => ({}));
  if (!response.ok) throw new Error(arabicApiError(body.message || body.error, response.status));
  return body;
+ } finally {
+  finishButtonRequest();
+ }
 }
 
 const json = (method, body) => ({

@@ -7333,3 +7333,4 @@ html[data-theme="dark"] .app-form-dialog-body { background: var(--surface); }
 @media (max-width: 680px) {
   :is(.invoice-create-table, .retail-cart-table).MuiTable-root { min-width: 650px !important; }
 }
+button[data-action-pending="true"] { opacity: 0.6; cursor: wait; }

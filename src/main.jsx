@@ -3,6 +3,7 @@ import { Moon, Sun } from "lucide-react";
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import AuthGate from "./components/AuthGate.jsx";
+import { installButtonActionGuard } from "./buttonActionGuard.js";
 import "./style.css";
 import "./responsive.css";
 
@@ -82,6 +83,7 @@ function Root() {
   );
 }
 
+installButtonActionGuard();
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <Root />
