@@ -4,7 +4,7 @@ import { clearSession } from "./authSession.js";
 
 const base = "/api/admin/backups";
 const namePath = (name) => {
-  if (!/^baba-\d{8}T\d{6}Z-[0-9a-f]{32}\.sql\.gz$/.test(name)) throw new Error("اسم النسخة غير صالح");
+  if (!/^baba-\d{8}T\d{6}Z-[0-9a-f]{32}\.sql\.gz(?:\.enc)?$/.test(name)) throw new Error("اسم النسخة غير صالح");
   return `${base}/${encodeURIComponent(name)}`;
 };
 
