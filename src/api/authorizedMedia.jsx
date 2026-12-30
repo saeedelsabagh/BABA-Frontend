@@ -1,4 +1,4 @@
-import { API_BASE_URL_VALUE } from "./baba.js";
+import { API_BASE_URL_VALUE } from "./baba.jsx";
 import { clearSession } from "./authSession.js";
 export async function authorizedMedia(url, signal) {
  const target = new URL(url, window.location.href);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { authorizedMedia } from "../api/authorizedMedia.js";
+import { authorizedMedia } from "../api/authorizedMedia.jsx";
 export default function AuthenticatedImage({ src, alt, ...props }) {
  const [image, setImage] = useState(null), [failed, setFailed] = useState(false);
  const local = /^(blob:|data:image\/(png|jpeg|gif|webp|bmp);)/.test(src || "");

@@ -41,14 +41,15 @@ import ExternalManufacturing from "./components/ExternalManufacturing.jsx";
 import ReturnsWaste from "./components/ReturnsWaste.jsx";
 import StockMovements from "./components/StockMovements.jsx";
 import LowStock from "./components/LowStock.jsx";
-import { api } from "./api/baba.js";
+import { api } from "./api/baba.jsx";
 import { toInvoiceView } from "./api/invoices.js";
-import { createTransaction, updateTransaction, updateCustomerTransaction, createCustomerTransaction } from "./api/transactions.js";
+import { createTransaction, updateTransaction, updateCustomerTransaction, createCustomerTransaction } from "./api/transactions.jsx";
 
 const nav = [
   ["الرئيسية", "dashboard", LayoutDashboard],
   ["العملاء", "customers", Users],
-  ["المخازن", "warehouses", Package],  ["قرب النفاد", "low-stock", AlertTriangle],
+  ["المخازن", "warehouses", Package],
+  ["قرب النفاد", "low-stock", AlertTriangle],
   ["حركات المخزون", "stock-movements", ClipboardList],
   ["المرتجعات", "returns-waste", RotateCcw],
 
@@ -124,7 +125,9 @@ export default function App({ currentUser, onLogout }) {
     try {
       const needsProducts = [ "warehouses", "stock-movements", "external-manufacturing", "returns-waste", "customer-prices", "prices"].includes(page);
       const needsWarehouses = [ "warehouses", "stock-movements", "external-manufacturing", "returns-waste", "customer-prices", "prices"].includes(page);
-      const needsStocks = [ "warehouses", "external-manufacturing", "returns-waste", "customer-prices", "prices"].includes(page);
+      // stock-movements needs the quantities too: its product suggestions
+      // filter by warehouse stock, and the early over-stock check reads them.
+      const needsStocks = [ "warehouses", "stock-movements", "external-manufacturing", "returns-waste", "customer-prices", "prices"].includes(page);
       const needsCustomers = ["retail-sales", "returns-waste", "customer-prices", "prices", "invoice-create", "transactions"].includes(page);
       const needsProductPrices = [ "warehouses"].includes(page);
       const needsCustomerPrices = [ "customer-prices", "prices"].includes(page);
@@ -148,9 +151,9 @@ export default function App({ currentUser, onLogout }) {
           return {
             ...product,
             unit: product.unit || "قطعة",
-            wholesalePrice: Number(mediumPrice?.price ?? product.wholesalePrice ?? 0),
-            retailPrice: Number(smallPrice?.price ?? product.wholesalePrice ?? 0),
-            price: Number(mediumPrice?.price ?? product.wholesalePrice ?? 0),
+            wholesalePrice: (mediumPrice?.price ?? product.wholesalePrice) == null ? null : Number(mediumPrice?.price ?? product.wholesalePrice),
+            retailPrice: (smallPrice?.price ?? product.wholesalePrice) == null ? null : Number(smallPrice?.price ?? product.wholesalePrice),
+            price: (mediumPrice?.price ?? product.wholesalePrice) == null ? null : Number(mediumPrice?.price ?? product.wholesalePrice),
           };
         });
         setProducts(nextProducts);
@@ -352,20 +355,16 @@ export default function App({ currentUser, onLogout }) {
     const items = sale.items.map((item) => {
       const product = products.find((row) => row.id === item.productId);
       const catalogPrice = Number(item.catalogPrice ?? product?.retailPrice ?? item.price ?? 0);
-      if (item.price > catalogPrice) {
-        throw new Error("سعر البيع لا يمكن أن يكون أعلى من سعر الصنف المحدد.");
-      }
       return {
         productId: item.productId,
         warehouseId: item.warehouseId,
         quantity: item.quantity,
-        discount: Math.max(0, (catalogPrice - item.price) * item.quantity),
+        discount: item.quantity == null ? null : (catalogPrice - Number(item.price || 0)) * Number(item.quantity),
           notes: item.notes || null,
       };
     });
     const paymentRows = sale.payments.map((payment) => {
-      const paymentMethod = methods[payment.method];
-      if (!paymentMethod) throw new Error("طريقة الدفع المحددة غير مدعومة.");
+      const paymentMethod = methods[payment.method] || null;
       return { type: "INCOME", paymentMethod, amount: payment.amount };
     });
     const invoice = await api.invoices.createRetail({

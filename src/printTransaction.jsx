@@ -1,4 +1,4 @@
-import { authorizedMedia } from "./api/authorizedMedia.js";
+import { authorizedMedia } from "./api/authorizedMedia.jsx";
 const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
   "&": "&amp;",
   "<": "&lt;",
@@ -7,7 +7,7 @@ const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => 
   "'": "&#39;",
 }[char]));
 
-const money = (value) => `${Number(value || 0).toLocaleString("ar-EG")} ج.م`;
+const money = (value) => `${Number(value || 0).toLocaleString("ar-EG", { maximumFractionDigits: 20 })} ج.م`;
 
 export async function printTransaction(transaction) {
   const printWindow = window.open("", "_blank", "width=800,height=650");

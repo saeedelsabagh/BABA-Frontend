@@ -1,11 +1,12 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
 import { AlertTriangle, Eye, Pencil, Plus, Printer, RotateCcw, Search, Trash2, X } from "lucide-react";
-import { api } from "../api/baba.js";
+import { api } from "../api/baba.jsx";
+import { overStockMessage } from "../stockCheck.jsx";
 import NoteField from "./NoteField.jsx";
 
 const today = () => new Date().toISOString().slice(0, 10);
-const money = (value) => `${Number(value || 0).toLocaleString("en-US")} ج.م`;
+const money = (value) => `${Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 20 })} ج.م`;
 const emptyForm = () => ({ type: "RETURN", customerId: "", customerName: "", productId: "", warehouseId: "", quantity: "1", operationDate: today(), referenceNumber: "", notes: "" });
 const typeLabel = (type) => type === "WASTE" ? "عملية تالف" : "عملية مرتجع";
 const typeColor = (type) => type === "WASTE" ? "waste" : "return";
@@ -73,10 +74,25 @@ export default function ReturnsWaste({ products = [], warehouses = [], customers
   const save = async (event) => {
     event.preventDefault();
     if (!form.productId || !form.warehouseId) return alert("اختار الصنف والمخزن.");
-    if (customerSearch.trim() && !form.customerId) return alert("اختار العميل من الاقتراحات عشان يتسجل المرتجع على حسابه.");
+    // Early over-stock check for a new WASTE operation only (RETURN adds
+    // stock). When editing, the warehouse quantity on screen does not
+    // include the original operation's quantity, so the backend decides
+    // instead of risking a wrong block.
+    if (!selected && form.type === "WASTE") {
+      const warehouse = warehouses.find((item) => String(item.id) === String(form.warehouseId));
+      const stockItem = warehouse?.stockItems?.find((item) => String(item.productId) === String(form.productId));
+      const overStock = overStockMessage([{
+        productId: form.productId, warehouseId: form.warehouseId,
+        name: selectedProduct?.name || productSearch,
+        warehouseName: warehouse?.name,
+        quantity: form.quantity,
+        available: stockItem ? stockItem.quantity : warehouse?.stock?.[form.productId] ?? null,
+      }]);
+      if (overStock) return alert(overStock);
+    }
     setBusy(true);
     try {
-      const payload = { ...form, ...(!selected && form.type === "WASTE" ? { operationDate: today(), referenceNumber: null } : {}), productId: form.productId ? Number(form.productId) : null, warehouseId: Number(form.warehouseId), quantity: Number(form.quantity), customerId: form.customerId ? Number(form.customerId) : null };
+      const payload = { ...form, operationDate: form.operationDate || null, referenceNumber: form.referenceNumber?.trim() ? form.referenceNumber : null, ...(!selected && form.type === "WASTE" ? { operationDate: today(), referenceNumber: null } : {}), productId: form.productId ? Number(form.productId) : null, warehouseId: form.warehouseId ? Number(form.warehouseId) : null, quantity: form.quantity === "" || form.quantity == null ? null : Number(form.quantity), customerId: form.customerId ? Number(form.customerId) : null };
       if (selected) await api.returnsWaste.update(selected.id, payload);
       else await api.returnsWaste.create(payload);
       await reload();
@@ -126,7 +142,7 @@ export default function ReturnsWaste({ products = [], warehouses = [], customers
           <TableCell>{(page - 1) * pageSize + index + 1}</TableCell><TableCell><strong>{operation.operationNumber}</strong></TableCell>
           <TableCell><span className={`returns-waste-type ${typeColor(operation.type)}`}>{operation.type === "WASTE" ? <Trash2 size={14} /> : <RotateCcw size={14} />}{typeLabel(operation.type)}</span></TableCell>
           <TableCell><strong>{operation.productName}</strong>{operation.productCode && <small>{operation.productCode}</small>}</TableCell>
-          <TableCell>{operation.customerName || "—"}</TableCell><TableCell>{operation.invoiceNumber || operation.referenceNumber || "—"}</TableCell><TableCell>{Number(operation.quantity).toLocaleString("en-US")} {operation.unit}</TableCell>
+          <TableCell>{operation.customerName || "—"}</TableCell><TableCell>{operation.invoiceNumber || operation.referenceNumber || "—"}</TableCell><TableCell>{Number(operation.quantity).toLocaleString("en-US", { maximumFractionDigits: 20 })} {operation.unit}</TableCell>
           <TableCell className={operation.type === "WASTE" ? "returns-waste-money-loss" : ""}>{money(operation.totalValue)}</TableCell><TableCell>{operation.warehouseName}</TableCell><TableCell>{operation.operationDate}</TableCell>
           <TableCell><div className="returns-waste-actions"><Button title="عرض" aria-label="عرض" onClick={() => setDetails(operation)}><Eye size={17} /></Button><Button title="تعديل" aria-label="تعديل" onClick={() => openEdit(operation)}><Pencil size={17} /></Button><Button title="طباعة" aria-label="طباعة" onClick={() => printOperation(operation)}><Printer size={17} /></Button><Button title="حذف" aria-label="حذف" className="danger" onClick={() => remove(operation)}><Trash2 size={17} /></Button></div></TableCell>
         </TableRow>{operation.notes && <TableRow><TableCell colSpan={11} className="returns-waste-note"><b>ملاحظات العملية:</b> {operation.notes}</TableCell></TableRow>}</Fragment>)}
@@ -139,20 +155,20 @@ export default function ReturnsWaste({ products = [], warehouses = [], customers
     <Dialog open={dialogOpen} onClose={closeDialog} fullWidth maxWidth="md" className="returns-waste-entry-dialog"><form onSubmit={save}>
       <DialogTitle>{selected ? "تعديل العملية" : "إضافة عملية مرتجع أو تالف"}</DialogTitle>
       <DialogContent className="returns-waste-form">
-        <label>نوع العملية<select required value={form.type} onChange={(event) => updateForm("type", event.target.value)}><option value="RETURN">مرتجع — إضافة للمخزون</option><option value="WASTE">تالف — خصم من المخزون</option></select></label>
+        <label>نوع العملية<select value={form.type} onChange={(event) => updateForm("type", event.target.value)}><option value="RETURN">مرتجع — إضافة للمخزون</option><option value="WASTE">تالف — خصم من المخزون</option></select></label>
         {form.type === "RETURN" && <>
           <label>اسم العميل<input value={customerSearch} list="returns-waste-customer-options" placeholder="اكتب اسم العميل..." onChange={(event) => { const value = event.target.value; setCustomerSearch(value); const match = customers.find((customer) => customer.name.trim().toLocaleLowerCase("ar-EG") === value.trim().toLocaleLowerCase("ar-EG")); updateForm("customerId", match ? String(match.id) : ""); updateForm("customerName", value); }} /><datalist id="returns-waste-customer-options">{customers.map((customer) => <option key={customer.id} value={customer.name} />)}</datalist></label>
-          <label>اسم الصنف<input required value={productSearch} list="returns-waste-product-options" placeholder="اكتب اسم الصنف أو كوده" onChange={(event) => { const value = event.target.value; setProductSearch(value); const match = products.find((product) => product.name.trim().toLocaleLowerCase("ar-EG") === value.trim().toLocaleLowerCase("ar-EG") || String(product.code || "").trim().toLocaleLowerCase("ar-EG") === value.trim().toLocaleLowerCase("ar-EG")); updateForm("productId", match ? String(match.id) : ""); }} /><datalist id="returns-waste-product-options">{products.map((product) => <option key={product.id} value={product.name}>{product.code || ""}</option>)}</datalist></label>
+          <label>اسم الصنف<input value={productSearch} list="returns-waste-product-options" placeholder="اكتب اسم الصنف أو كوده" onChange={(event) => { const value = event.target.value; setProductSearch(value); const match = products.find((product) => product.name.trim().toLocaleLowerCase("ar-EG") === value.trim().toLocaleLowerCase("ar-EG") || String(product.code || "").trim().toLocaleLowerCase("ar-EG") === value.trim().toLocaleLowerCase("ar-EG")); updateForm("productId", match ? String(match.id) : ""); }} /><datalist id="returns-waste-product-options">{products.map((product) => <option key={product.id} value={product.name}>{product.code || ""}</option>)}</datalist></label>
           <p className="returns-waste-retail-hint">المرتجع هيتسجل كمستند فاتورة أحمر. السعر بيتحدد تلقائيًا من سعر العميل أو سعر القطاعي، ورقم المستند بيتولد عند الحفظ.</p>
         </>}
         {form.type === "WASTE" && <>
           <label>العميل المرتبط بالمرتجع (اختياري)<input value={customerSearch} list="returns-waste-customer-options" placeholder="اكتب اسم العميل..." onChange={(event) => { const value = event.target.value; setCustomerSearch(value); const match = customers.find((customer) => customer.name.trim().toLocaleLowerCase("ar-EG") === value.trim().toLocaleLowerCase("ar-EG")); updateForm("customerId", match ? String(match.id) : ""); updateForm("customerName", value); }} /><datalist id="returns-waste-customer-options">{customers.map((customer) => <option key={customer.id} value={customer.name} />)}</datalist></label>
-          <label>اسم الصنف<input required value={productSearch} list="returns-waste-product-options" placeholder="اكتب اسم الصنف أو كوده" onChange={(event) => { const value = event.target.value; setProductSearch(value); const match = products.find((product) => product.name.trim().toLocaleLowerCase("ar-EG") === value.trim().toLocaleLowerCase("ar-EG") || String(product.code || "").trim().toLocaleLowerCase("ar-EG") === value.trim().toLocaleLowerCase("ar-EG")); updateForm("productId", match ? String(match.id) : ""); }} /><datalist id="returns-waste-product-options">{products.map((product) => <option key={product.id} value={product.name}>{product.code || ""}</option>)}</datalist></label>
+          <label>اسم الصنف<input value={productSearch} list="returns-waste-product-options" placeholder="اكتب اسم الصنف أو كوده" onChange={(event) => { const value = event.target.value; setProductSearch(value); const match = products.find((product) => product.name.trim().toLocaleLowerCase("ar-EG") === value.trim().toLocaleLowerCase("ar-EG") || String(product.code || "").trim().toLocaleLowerCase("ar-EG") === value.trim().toLocaleLowerCase("ar-EG")); updateForm("productId", match ? String(match.id) : ""); }} /><datalist id="returns-waste-product-options">{products.map((product) => <option key={product.id} value={product.name}>{product.code || ""}</option>)}</datalist></label>
         </>}
-        <label>المخزن المستلم<select required value={form.warehouseId} onChange={(event) => updateForm("warehouseId", event.target.value)}><option value="">اختر المخزن</option>{warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select></label>
-        <label>الكمية<input required type="number" min="0.001" step="any" value={form.quantity} onChange={(event) => updateForm("quantity", event.target.value)} /></label>
-        {(form.type !== "WASTE" || selected) && <label>تاريخ تسجيل العملية<input required type="date" value={form.operationDate} onChange={(event) => updateForm("operationDate", event.target.value)} /></label>}
-        {form.type === "WASTE" && selected && <label>رقم المرجع<input maxLength="120" value={form.referenceNumber} onChange={(event) => updateForm("referenceNumber", event.target.value)} placeholder="اختياري" /></label>}
+        <label>المخزن المستلم<select value={form.warehouseId} onChange={(event) => updateForm("warehouseId", event.target.value)}><option value="">اختر المخزن</option>{warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}</select></label>
+        <label>الكمية<input type="number" step="any" value={form.quantity} onChange={(event) => updateForm("quantity", event.target.value)} /></label>
+        {(form.type !== "WASTE" || selected) && <label>تاريخ تسجيل العملية<input type="date" value={form.operationDate} onChange={(event) => updateForm("operationDate", event.target.value)} /></label>}
+        {form.type === "WASTE" && selected && <label>رقم المرجع<input value={form.referenceNumber} onChange={(event) => updateForm("referenceNumber", event.target.value)} placeholder="اختياري" /></label>}
         <div className={`returns-waste-cost-preview ${form.type === "RETURN" ? "return-value" : ""}`}><span>{form.type === "RETURN" ? "سعر المرتجع يتحسب من قائمة العميل عند الحفظ" : "قيمة الخسارة بسعر التكلفة"}</span><strong>{form.type === "RETURN" ? "تلقائي" : money(estimatedTotal)}</strong></div>
         <div className="returns-waste-form-notes"><NoteField label="ملاحظات العملية" rows={2} value={form.notes} onChange={(event) => updateForm("notes", event.target.value)} /></div>
       </DialogContent>

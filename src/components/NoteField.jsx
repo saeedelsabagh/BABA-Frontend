@@ -30,7 +30,7 @@ export default function NoteField({
         onChange={onChange}
         rows={compact ? 1 : rows}
         maxRows={compact ? 3 : 6}
-        inputProps={{ maxLength: 1000, "aria-label": label }}
+        inputProps={{ "aria-label": label }}
         placeholder={placeholder}
         disabled={disabled}
         fullWidth

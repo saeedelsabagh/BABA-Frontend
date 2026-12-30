@@ -9,11 +9,11 @@ import {
   TableRow,
 } from "@mui/material";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { api } from "../api/baba.js";
-import { printInvoice } from "../printInvoice.js";
+import { api } from "../api/baba.jsx";
+import { printInvoice } from "../printInvoice.jsx";
 import InfiniteLoadMore from "./InfiniteLoadMore.jsx";
 import { toInvoiceView } from "../api/invoices.js";
-import { transactionTypeInfo } from "../api/transactions.js";
+import { transactionTypeInfo } from "../api/transactions.jsx";
 import {
   ArrowRight,
   Search,
@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 
-const money = (n) => `${Number(n || 0).toLocaleString("en-US")} ج.م`;
+const money = (n) => `${Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 20 })} ج.م`;
 const movementLabel = (entry) => entry.kind === "INVOICE" ? "فاتورة بيع"
   : entry.kind === "PURCHASE" ? "فاتورة شراء"
     : entry.kind === "RETURN" ? "مرتجع / تالف" : transactionTypeInfo(entry.transactionType).label;

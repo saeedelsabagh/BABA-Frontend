@@ -25,7 +25,7 @@ import {
   ShieldCheck,
   AlertCircle,
 } from "lucide-react";
-const money = (n) => `${Number(n || 0).toLocaleString("en-US")} ج.م`;
+const money = (n) => `${Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 20 })} ج.م`;
 
 export default function CustomerPage({
   customer,

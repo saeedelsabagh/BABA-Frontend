@@ -3,12 +3,12 @@ import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/m
 import { Check, ChevronDown, ChevronUp, Search, X, Pencil, Trash2, Printer } from "lucide-react";
 import { MuiInput } from "./MuiControls.jsx";
 import FormDialog from "./FormDialog.jsx";
-import { api } from "../api/baba.js";
-import { printInvoice } from "../printInvoice.js";
+import { api } from "../api/baba.jsx";
+import { printInvoice } from "../printInvoice.jsx";
 import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
 import { toInvoiceView } from "../api/invoices.js";
 
-const money = (value) => `${Number(value || 0).toLocaleString("en-US")} ج.م`;
+const money = (value) => `${Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 20 })} ج.م`;
 const invoiceTypeLabel = (type) =>
   type === "BIG_WHOLESALE" ? "جملة كبير" :
   type === "MEDIUM_WHOLESALE" ? "جملة متوسط" : "قطاعي";

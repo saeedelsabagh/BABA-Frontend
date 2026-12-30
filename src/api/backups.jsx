@@ -1,5 +1,5 @@
 import { createSHA256 } from "hash-wasm";
-import { api, API_BASE_URL_VALUE } from "./baba.js";
+import { api, API_BASE_URL_VALUE } from "./baba.jsx";
 import { clearSession } from "./authSession.js";
 
 const base = "/api/admin/backups";

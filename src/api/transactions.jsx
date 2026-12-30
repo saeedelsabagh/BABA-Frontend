@@ -1,4 +1,4 @@
-﻿import { api, API_BASE_URL_VALUE } from "./baba.js";
+﻿import { api, API_BASE_URL_VALUE } from "./baba.jsx";
 
 const methodLabels = {
   CASH: "\u0646\u0642\u062f\u064a",

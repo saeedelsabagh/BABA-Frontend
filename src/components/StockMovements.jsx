@@ -1,8 +1,9 @@
 import FormDialog from "./FormDialog.jsx";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, ClipboardList, Pencil, Plus, Printer, RefreshCw, Search, Trash2 } from "lucide-react";
-import { api } from "../api/baba.js";
-import { movementNoteArabic, printStockMovementsReport } from "../printStockMovements.js";
+import { api } from "../api/baba.jsx";
+import { overStockMessage } from "../stockCheck.jsx";
+import { movementNoteArabic, printStockMovementsReport } from "../printStockMovements.jsx";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const dateValue = (value) => value ? String(value).slice(0, 10) : "";
@@ -114,14 +115,29 @@ export default function StockMovements({ products = [], warehouses = [], onRefre
   };
   const saveMovement = async (event) => {
     event.preventDefault();
-    if (!form.productId || !form.warehouseId || !form.quantity || !(Number(form.quantity) > 0)) {
-      alert("اكتب اسم الصنف واختاره من الاقتراحات، ثم اختار المخزن واكتب كمية صحيحة.");
+    if (!form.productId || !form.warehouseId) {
+      alert("اكتب اسم الصنف واختاره من الاقتراحات، ثم اختار المخزن.");
       return;
+    }
+    // Early over-stock check for a new OUT movement only. When editing, the
+    // warehouse quantity on screen does not include the original movement's
+    // quantity, so the backend decides instead of risking a wrong block.
+    if (!editing && form.type === "OUT") {
+      const warehouse = warehouses.find((item) => String(item.id) === String(form.warehouseId));
+      const stockItem = warehouse?.stockItems?.find((item) => String(item.productId) === String(form.productId));
+      const overStock = overStockMessage([{
+        productId: form.productId, warehouseId: form.warehouseId,
+        name: products.find((item) => String(item.id) === String(form.productId))?.name || productText,
+        warehouseName: warehouse?.name,
+        quantity: form.quantity,
+        available: stockItem ? stockItem.quantity : null,
+      }]);
+      if (overStock) return alert(overStock);
     }
     setSaving(true);
     try {
       const payload = { productId: Number(form.productId), warehouseId: Number(form.warehouseId),
-        type: form.type, quantity: Number(form.quantity), createdAt: form.createdAt || null, notes: form.notes.trim() };
+        type: form.type, quantity: form.quantity === "" || form.quantity == null ? null : Number(form.quantity), createdAt: form.createdAt || null, notes: form.notes.trim() };
       if (editing) await api.movements.update(editing.id, payload);
       else await api.movements.create(payload);
       setFormOpen(false);
@@ -183,16 +199,16 @@ export default function StockMovements({ products = [], warehouses = [], onRefre
         <div className="panel-heading"><div><h2>{editing ? "تعديل حركة مخزون" : "إضافة حركة مخزون"}</h2><p className="muted">سيتم تحديث رصيد المخزن تلقائيًا عند الحفظ.</p></div><button type="button" className="btn-secondary" onClick={() => setFormOpen(false)}>إغلاق</button></div>
         {editing && <div className="stock-movement-info">تعديل الحركة يغيّر أثر الكمية فقط. لا يمكن نقلها إلى صنف أو مخزن آخر.</div>}
         <div className="stock-movement-form-grid">
-          <label>المخزن<select required value={form.warehouseId} disabled={Boolean(editing)} onChange={(e) => { setForm((old) => ({ ...old, warehouseId: e.target.value, productId: "" })); setProductText(""); }}><option value="">اختر المخزن</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
-          <label className="stock-product-autocomplete">اسم الصنف<input required autoComplete="off" disabled={Boolean(editing)} value={productText} placeholder="اكتب اسم الصنف" onFocus={() => setShowProductSuggestions(true)} onBlur={() => setTimeout(() => setShowProductSuggestions(false), 150)} onChange={(e) => { setProductText(e.target.value); setForm((old) => ({ ...old, productId: "" })); setShowProductSuggestions(true); }} />
+          <label>المخزن<select value={form.warehouseId} disabled={Boolean(editing)} onChange={(e) => { setForm((old) => ({ ...old, warehouseId: e.target.value, productId: "" })); setProductText(""); }}><option value="">اختر المخزن</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
+          <label className="stock-product-autocomplete">اسم الصنف<input autoComplete="off" disabled={Boolean(editing)} value={productText} placeholder="اكتب اسم الصنف" onFocus={() => setShowProductSuggestions(true)} onBlur={() => setTimeout(() => setShowProductSuggestions(false), 150)} onChange={(e) => { setProductText(e.target.value); setForm((old) => ({ ...old, productId: "" })); setShowProductSuggestions(true); }} />
             {showProductSuggestions && !editing && productText && <div className="stock-product-suggestions">{productSuggestions.length ? productSuggestions.map((p) => <button type="button" key={p.id} onMouseDown={(e) => e.preventDefault()} onClick={() => { setForm((old) => ({ ...old, productId: String(p.id) })); setProductText(p.name); setShowProductSuggestions(false); }}>{p.name}</button>) : <span>لا توجد أصناف مطابقة في المخزن</span>}</div>}
           </label>
           <label>نوع الحركة<select value={form.type} onChange={(e) => setForm((old) => ({ ...old, type: e.target.value }))}><option value="IN">إضافة للمخزون</option><option value="OUT">صرف من المخزون</option></select></label>
-          <label>الكمية<input required type="number" min="0.001" step="any" value={form.quantity} onChange={(e) => setForm((old) => ({ ...old, quantity: e.target.value }))} /></label>
+          <label>الكمية<input type="number" step="any" value={form.quantity} onChange={(e) => setForm((old) => ({ ...old, quantity: e.target.value }))} /></label>
           <label>التاريخ والوقت<input type="datetime-local" value={form.createdAt} onChange={(e) => setForm((old) => ({ ...old, createdAt: e.target.value }))} /></label>
-          <label className="stock-movement-note-field">ملاحظات الحركة<textarea maxLength={1000} rows={2} value={form.notes} onChange={(e) => setForm((old) => ({ ...old, notes: e.target.value }))} placeholder="سبب الإضافة أو الصرف، أو أي تفاصيل مهمة" /></label>
+          <label className="stock-movement-note-field">ملاحظات الحركة<textarea rows={2} value={form.notes} onChange={(e) => setForm((old) => ({ ...old, notes: e.target.value }))} placeholder="سبب الإضافة أو الصرف، أو أي تفاصيل مهمة" /></label>
         </div>
-        <div className="stock-movement-form-actions"><span>{form.notes.length}/1000</span><button type="submit" className="btn-primary" disabled={saving}>{saving ? "جارٍ الحفظ…" : editing ? "حفظ التعديل" : "حفظ الحركة"}</button></div>
+        <div className="stock-movement-form-actions"><span>{form.notes.length}</span><button type="submit" className="btn-primary" disabled={saving}>{saving ? "جارٍ الحفظ…" : editing ? "حفظ التعديل" : "حفظ الحركة"}</button></div>
       </form></FormDialog>}
 
       <section className="panel stock-movement-list-panel">
@@ -213,7 +229,7 @@ export default function StockMovements({ products = [], warehouses = [], onRefre
             <td>{(page - 1) * pageSize + index + 1}</td><td>{formatDate(row.createdAt)}</td>
             <td><span className={`movement-badge movement-${movementKind(row).toLowerCase()}`}>{movementKind(row) === "RETURN" ? "مرتجع" : row.type === "IN" ? "إضافة" : row.type === "OUT" ? "صرف" : "تسوية"}</span>{row.invoiceItemId != null && <small className="movement-source">من فاتورة</small>}{movementKind(row) === "RETURN" && <small className="movement-source">من عملية مرتجع</small>}</td>
             <td><strong>{row.productName || products.find((p) => String(p.id) === String(row.productId))?.name || "صنف محذوف"}</strong></td><td>{row.warehouseName || warehouses.find((w) => String(w.id) === String(row.warehouseId))?.name || "مخزن محذوف"}</td>
-            <td className={`movement-quantity movement-quantity-${String(row.type).toLowerCase()}`}>{row.type === "IN" ? "+" : row.type === "OUT" ? "−" : "±"}{number(row.quantity).toLocaleString("en-US")}</td><td className="movement-notes">{movementNoteArabic(row.notes) || "—"}</td>
+            <td className={`movement-quantity movement-quantity-${String(row.type).toLowerCase()}`}>{row.type === "IN" ? "+" : row.type === "OUT" ? "−" : "±"}{number(row.quantity).toLocaleString("en-US", { maximumFractionDigits: 20 })}</td><td className="movement-notes">{movementNoteArabic(row.notes) || "—"}</td>
             <td className="stock-movement-row-actions">{isProtected(row) ? <span className="movement-managed">حركة مرتبطة بالنظام</span> : <><button type="button" title="تعديل الحركة" onClick={() => openEdit(row)}><Pencil size={17} /></button><button type="button" className="movement-delete" title="حذف الحركة" onClick={() => deleteMovement(row)}><Trash2 size={17} /></button></>}</td>
           </tr>) : <tr><td colSpan="8" className="empty-state">لا توجد حركات مطابقة للفلاتر.</td></tr>}</tbody>
         </table></div>

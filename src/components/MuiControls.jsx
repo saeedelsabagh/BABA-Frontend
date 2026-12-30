@@ -2,10 +2,7 @@ import React from "react";
 import { Checkbox, NativeSelect, TextField } from "@mui/material";
 
 const inputAttributeNames = [
-  "min",
-  "max",
   "step",
-  "pattern",
   "inputMode",
   "accept",
   "multiple",
@@ -29,10 +26,14 @@ export function MuiInput(props) {
     placeholder,
     required,
     disabled,
-    min,
-    max,
-    step,
-    pattern,
+    // min/max/pattern/maxLength/minLength are intentionally dropped:
+    // no front-end value validation anywhere in the app.
+    min: _min,
+    max: _max,
+    step: _step,
+    pattern: _pattern,
+    maxLength: _maxLength,
+    minLength: _minLength,
     inputMode,
     accept,
     multiple,
@@ -61,10 +62,7 @@ export function MuiInput(props) {
   const inputProps = {};
   for (const key of inputAttributeNames) {
     const val = {
-      min,
-      max,
-      step,
-      pattern,
+      step: type === "number" ? "any" : undefined,
       inputMode,
       accept,
       multiple,
@@ -145,6 +143,8 @@ export function MuiTextarea(props) {
     required,
     disabled,
     rows,
+    maxLength: _maxLength,
+    minLength: _minLength,
     ...rest
   } = props;
   return (

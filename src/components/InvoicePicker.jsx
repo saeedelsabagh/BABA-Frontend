@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "../api/baba.js";
+import { api } from "../api/baba.jsx";
 import { MuiInput, MuiSelect } from "./MuiControls.jsx";
 
 export default function InvoicePicker({ customerId, value, onSelect }) {

@@ -1,12 +1,13 @@
-import useInvoiceProductSearch from "./useInvoiceProductSearch.js";
+import useInvoiceProductSearch from "./useInvoiceProductSearch.jsx";
 import { MuiInput, MuiSelect } from "./MuiControls.jsx";
 import NoteField from "./NoteField.jsx";
 import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Trash2, ArrowRight, Save, Search, X } from "lucide-react";
-import { api } from "../api/baba.js";
+import { api } from "../api/baba.jsx";
+import { overStockMessage } from "../stockCheck.jsx";
 
-const money = (value) => `${Number(value || 0).toLocaleString("en-US")} ج.م`;
+const money = (value) => `${Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 20 })} ج.م`;
 const newRow = () => ({ key: `${Date.now()}-${Math.random()}`, keyword: "", options: [], stock: null, quantity: 1, notes: "" });
 const invoiceRows = (invoice) => invoice?.items?.length ? invoice.items.map((item) => ({
   ...newRow(), itemId: item.id, quantity: Number(item.quantity), discount: Number(item.discount || 0), notes: item.notes || "",
@@ -61,7 +62,7 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
       setRows((current) => current.map((row) => {
         const stock = stocks.find((item) => item.warehouseId === row.stock?.warehouseId && item.productId === row.stock?.productId);
         return stock ? { ...row, stock: { ...row.stock, warehouseName: stock.warehouseName,
-          quantity: direction === "SALE" ? Number(stock.quantity) + Number(row.quantity) : Number.MAX_SAFE_INTEGER } } : row;
+          quantity: direction === "SALE" ? Number(stock.quantity) + Number(initialInvoice.items.find((item) => item.id === row.itemId)?.quantity || 0) : Number.MAX_SAFE_INTEGER } } : row;
       }));
     }).catch(() => {});
     return () => { active = false; };
@@ -77,7 +78,6 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
     setRows((current) => {
       const existing = current.find((row) => row.stock?.warehouseId === stock.warehouseId && row.stock?.productId === stock.productId);
       if (existing) {
-        if (direction === "SALE" && Number(existing.quantity) >= Number(stock.quantity)) { alert("الكمية المطلوبة أكبر من المتاح في المخزن."); return current; }
         return current.map((row) => row.key === existing.key ? { ...row, quantity: Number(row.quantity) + 1 } : row);
       }
       const filled = current.filter((row) => row.stock);
@@ -89,23 +89,42 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
     if (!row.stock) return sum;
     return sum + Number(row.stock.unitPrice || 0) * Number(row.quantity || 0) - Number(row.discount || 0);
   }, 0);
-  const discount = Math.min(subtotal, Math.max(0, Number(invoiceDiscount) || 0));
-  const total = Math.max(0, subtotal - discount);
+  const discount = Number(invoiceDiscount || 0);
+  const total = subtotal - discount;
 
   const save = async (event) => {
     event.preventDefault();
     if (direction === "SALE" && !customerId) return alert("اختار عميلًا من الفئة المحددة أولًا.");
     if (direction === "PURCHASE" && !purchaseCustomerId) return alert("اختار العميل الذي تشتري منه أولًا.");
     if (!rows.length || rows.some((row) => !row.stock)) return alert("اختار الصنف والمخزن لكل سطر.");
-    if (rows.some((row) => !Number.isFinite(Number(row.quantity)) || Number(row.quantity) <= 0)) return alert("الكمية لازم تكون أكبر من صفر.");
-    for (const row of rows) {
-      if (direction === "PURCHASE") continue;
-      const requestedQuantity = rows
-        .filter((item) => item.stock.id === row.stock.id)
-        .reduce((sum, item) => sum + Number(item.quantity), 0);
-      if (requestedQuantity > row.stock.quantity) {
-        return alert("الكمية المطلوبة أكبر من المتاح في أحد المخازن.");
+    if (direction === "SALE") {
+      // Early over-stock check only (no other validation). When editing,
+      // each original row's stored available already includes its own
+      // original quantity, so rebuild it as current stock + every original
+      // row of the same product/warehouse before grouping; a row added
+      // during editing carries current stock, so add the original total
+      // back. Rows whose available quantity is still unknown are skipped
+      // and left for the backend to decide.
+      const originalTotals = new Map();
+      const originalByItemId = new Map();
+      for (const item of initialInvoice?.items || []) {
+        const key = `${item.warehouseId}:${item.productId}`;
+        originalTotals.set(key, (originalTotals.get(key) || 0) + Number(item.quantity || 0));
+        originalByItemId.set(item.id, Number(item.quantity || 0));
       }
+      const overStock = overStockMessage(rows.map((row) => {
+        const key = `${row.stock.warehouseId}:${row.stock.productId}`;
+        const stored = Number(row.stock.quantity);
+        const known = Number.isFinite(stored) && stored < Number.MAX_SAFE_INTEGER;
+        const available = !known ? null
+          : row.itemId && originalByItemId.has(row.itemId)
+            ? stored - originalByItemId.get(row.itemId) + (originalTotals.get(key) || 0)
+            : stored + (originalTotals.get(key) || 0);
+        return { productId: row.stock.productId, warehouseId: row.stock.warehouseId,
+          name: row.stock.productName, warehouseName: row.stock.warehouseName,
+          quantity: row.quantity, available };
+      }));
+      if (overStock) return alert(overStock);
     }
     setSaving(true);
     try {
@@ -115,14 +134,14 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
         customerId: direction === "SALE" ? Number(customerId) : Number(purchaseCustomerId),
         type: direction === "SALE" ? invoiceType : (selectedPurchaseCustomer?.category || initialInvoice?.type),
         direction,
-        discount,
+        discount: invoiceDiscount === "" ? null : discount,
         notes: initialInvoice ? notes.trim() : notes.trim() || null,
         items: rows.map((row) => ({
           ...(row.itemId ? { id: row.itemId } : {}),
           productId: row.stock.productId,
           warehouseId: row.stock.warehouseId,
-          quantity: Number(row.quantity),
-          discount: Number(row.discount || 0),
+          quantity: row.quantity === "" || row.quantity == null ? null : Number(row.quantity),
+          discount: row.discount === "" || row.discount == null ? null : Number(row.discount),
           notes: row.notes.trim() || null,
         })),
       });
@@ -167,7 +186,7 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
           {direction === "SALE" && <>
           <label>
             العميل
-            <MuiSelect required value={customerId} disabled={Boolean(initialInvoice)} onChange={(event) => { searchSequence.current += 1; setCustomerId(event.target.value); setProductOptions([]); setProductKeyword(""); setRows((current) => current.map((row) => ({ ...row, stock: null, options: [] }))); }}>
+            <MuiSelect value={customerId} disabled={Boolean(initialInvoice)} onChange={(event) => { searchSequence.current += 1; setCustomerId(event.target.value); setProductOptions([]); setProductKeyword(""); setRows((current) => current.map((row) => ({ ...row, stock: null, options: [] }))); }}>
               <option value="" disabled>اختر العميل</option>
               {initialInvoice && !eligibleCustomers.some((customer) => String(customer.id) === String(initialInvoice.customerId)) && <option value={initialInvoice.customerId}>{initialInvoice.customerName}</option>}
               {eligibleCustomers.map((customer) => <option key={customer.id} value={customer.id}>{customer.name}</option>)}
@@ -198,7 +217,6 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
                 setRows([newRow()]);
                 setSearchError("");
               }}
-              required
             />
             <datalist id="purchase-customers">
               {customers.map((customer) => <option key={customer.id} value={customer.name} />)}
@@ -226,11 +244,10 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
                 <Table className="invoice-create-products-table">
                   <TableHead><TableRow><TableCell>الصنف</TableCell><TableCell>المخزن</TableCell><TableCell>المتاح</TableCell><TableCell>السعر</TableCell></TableRow></TableHead>
                   <TableBody>{productOptions.map((option) => {
-                    const available = direction === "PURCHASE" || Number(option.quantity) > 0;
-                    return <TableRow key={option.id} className="invoice-product-choice" tabIndex={available ? 0 : -1} aria-disabled={!available}
-                      title={available ? "اضغط لإضافة الصنف للفاتورة" : "الصنف غير متاح"}
-                      onClick={() => { if (available) addProduct(option); }}
-                      onKeyDown={(event) => { if (available && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); addProduct(option); } }}>
+                    return <TableRow key={option.id} className="invoice-product-choice" tabIndex={0}
+                      title="اضغط لإضافة الصنف للفاتورة"
+                      onClick={() => addProduct(option)}
+                      onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); addProduct(option); } }}>
                       <TableCell>{option.productName}</TableCell><TableCell>{option.warehouseName}</TableCell>
                       <TableCell>{direction === "PURCHASE" ? "—" : option.quantity}</TableCell><TableCell>{money(option.unitPrice)}</TableCell>
                     </TableRow>;
@@ -260,7 +277,7 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
                       <TableCell>{index + 1}</TableCell>
                       <TableCell><strong>{row.stock.productName}</strong>{row.notes && <small className="invoice-item-note-indicator">ملاحظة محفوظة</small>}</TableCell>
                       <TableCell>{row.stock.warehouseName}</TableCell>
-                      <TableCell><MuiInput type="number" min="0.001" step="any" max={row.stock.quantity} value={row.quantity}
+                      <TableCell><MuiInput type="number" step="any" value={row.quantity}
                         onClick={(event) => event.stopPropagation()}
                         onChange={(event) => updateRow(row.key, { quantity: event.target.value })} /></TableCell>
                       <TableCell>{money(row.stock.unitPrice)}</TableCell>
@@ -287,7 +304,7 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
               <span>تُحفظ الملاحظات مع الفاتورة وتظهر عند عرضها أو طباعتها.</span>
             </div>
             <p className="muted invoice-notes-save-hint">الملاحظة تُحفظ مع الفاتورة عند الضغط على زر الحفظ بالأسفل.</p>
-            <div className="retail-calculations invoice-editor-summary"><div className="retail-calculation-row"><span>إجمالي الأصناف</span><strong>{money(subtotal)}</strong></div><label>الخصم <MuiInput type="number" min="0" max={subtotal} step="0.01" value={invoiceDiscount} onChange={(event) => setInvoiceDiscount(event.target.value)} /></label><div className="retail-calculation-row retail-discount-row"><span>قيمة الخصم</span><strong>{money(Number(invoiceDiscount || 0))}</strong></div><div className="retail-net-total"><strong>صافي الفاتورة</strong><strong>{money(total)}</strong></div></div>
+            <div className="retail-calculations invoice-editor-summary"><div className="retail-calculation-row"><span>إجمالي الأصناف</span><strong>{money(subtotal)}</strong></div><label>الخصم <MuiInput type="number" step="any" value={invoiceDiscount} onChange={(event) => setInvoiceDiscount(event.target.value)} /></label><div className="retail-calculation-row retail-discount-row"><span>قيمة الخصم</span><strong>{money(Number(invoiceDiscount || 0))}</strong></div><div className="retail-net-total"><strong>صافي الفاتورة</strong><strong>{money(total)}</strong></div></div>
           </section>
         </div>
         <div className="form-actions invoice-create-actions invoice-editor-actions">

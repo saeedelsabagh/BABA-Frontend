@@ -6,7 +6,7 @@ const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => 
   "'": "&#39;",
 }[char]));
 
-const money = (value) => `${Number(value || 0).toLocaleString("ar-EG")} ج.م`;
+const money = (value) => `${Number(value || 0).toLocaleString("ar-EG", { maximumFractionDigits: 20 })} ج.م`;
 
 export function printInvoice(invoice) {
   const isPurchase = invoice.direction === "PURCHASE";

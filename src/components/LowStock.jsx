@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Search, RefreshCw } from "lucide-react";
-import { api } from "../api/baba.js";
+import { api } from "../api/baba.jsx";
 
-const number = (value) => Number(value || 0).toLocaleString("en-US");
+const number = (value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 20 });
 
 export default function LowStock() {
   const [items, setItems] = useState([]);
@@ -74,7 +74,7 @@ export default function LowStock() {
                     <td>{item.warehouseName}</td>
                     <td className="low-stock-current">{number(item.quantity)}</td>
                     <td>{number(item.lowStockThreshold)}</td>
-                    <td>{number(Math.max(0, Number(item.lowStockThreshold || 0) - Number(item.quantity || 0)))}</td>
+                    <td>{number(Number(item.lowStockThreshold || 0) - Number(item.quantity || 0))}</td>
                   </tr>
                 ))}
                 {!filtered.length && <tr><td colSpan={7} className="empty-state">مفيش أصناف وصلت لحد التنبيه المحدد.</td></tr>}

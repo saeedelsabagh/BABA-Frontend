@@ -14,7 +14,7 @@ import {
   Cell,
 } from "recharts";
 
-const money = (n) => `${Number(n || 0).toLocaleString("en-US")} ج.م`;
+const money = (n) => `${Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 20 })} ج.م`;
 const invoiceNet = (invoice) => Number(invoice.total ?? 0);
 const itemDiscounts = (invoice) => (invoice.items || []).reduce(
   (sum, item) => sum + Number(item.discount || 0),

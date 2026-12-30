@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Dialog, DialogTitle, DialogContent, DialogActions, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from "@mui/material";
-import { api } from "../api/baba.js";
+import { api } from "../api/baba.jsx";
 import { clearSession } from "../api/authSession.js";
 import { Eye, EyeOff, Mail, LockKeyhole, ShieldCheck, X } from "lucide-react";
 const passwordPattern = /^(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{8}$/;
@@ -64,14 +64,14 @@ export default function UserManagement({ currentUser }) {
     <DialogContent>
      {editError && <Alert severity="error" sx={{ mb: 2 }}>{editError}</Alert>}
      <div className="credentials-section-title">بيانات الحساب</div>
-     <CredentialField key={"email-" + editing?.id} id="credential-email" label="إيميل تسجيل الدخول" required autoFocus value={email} onChange={e => setEmail(e.target.value)} disabled={busy} maxLength={254} autoComplete="off" hint="الإيميل المستخدم لتسجيل الدخول إلى الحساب." />
+     <CredentialField key={"email-" + editing?.id} id="credential-email" label="إيميل تسجيل الدخول" required autoFocus value={email} onChange={e => setEmail(e.target.value)} disabled={busy} autoComplete="off" hint="الإيميل المستخدم لتسجيل الدخول إلى الحساب." />
      <CredentialField key={"new-" + editing?.id} id="credential-new-password" label="كلمة المرور الجديدة" password value={newPassword} onChange={e => setNewPassword(e.target.value)} disabled={busy} maxLength={8} autoComplete="new-password" hint="اتركها فارغة لو هتغيّر الإيميل فقط." />
      <div className="credential-password-rules" aria-live="polite">
       <span className={newPassword.length === 8 ? "valid" : ""}>8 خانات بالضبط</span><span className={/[A-Za-z]/.test(newPassword) ? "valid" : ""}>حروف إنجليزية</span><span className={/[0-9]/.test(newPassword) ? "valid" : ""}>أرقام</span>
      </div>
      <div className="credentials-confirm-section">
       <div className="credentials-section-title">تأكيد هويتك كأدمن</div>
-      <CredentialField key={"current-" + editing?.id} id="credential-current-password" label="كلمة مرور حسابك الحالي" password required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} disabled={busy} maxLength={64} autoComplete="current-password" hint="اكتب باسورد حسابك أنت، حتى لو بتعدّل بيانات عامل." />
+      <CredentialField key={"current-" + editing?.id} id="credential-current-password" label="كلمة مرور حسابك الحالي" password required value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} disabled={busy} autoComplete="current-password" hint="اكتب باسورد حسابك أنت، حتى لو بتعدّل بيانات عامل." />
      </div>
      <p className="credentials-session-note"><ShieldCheck size={17} />بعد الحفظ، الحساب المعدّل هيحتاج يسجّل دخول من جديد.</p>
     </DialogContent>

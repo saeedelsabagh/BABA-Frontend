@@ -14,13 +14,13 @@ import {
 } from "@mui/material";
 
 import { ArrowRight, Pencil, Trash2, Printer } from "lucide-react";
-import { printTransaction } from "../printTransaction.js";
-import { currentLocalDateTime, listCustomerTransactions } from "../api/transactions.js";
-import { api } from "../api/baba.js";
+import { printTransaction } from "../printTransaction.jsx";
+import { currentLocalDateTime, listCustomerTransactions } from "../api/transactions.jsx";
+import { api } from "../api/baba.jsx";
 import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
 
 const money = (n) =>
-  `${Number(n || 0).toLocaleString("en-US")} ج.م`;
+  `${Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 20 })} ج.م`;
 
 export default function CustomerTransactions({
   customer,
@@ -61,15 +61,14 @@ export default function CustomerTransactions({
 
   const save = async (event) => {
     event.preventDefault();
-    if (!Number(form.amount) || Number(form.amount) <= 0) return alert("اكتب مبلغًا صحيحًا.");
     setSaving(true);
     try {
       const payload = {
         type: form.type,
         invoiceId: form.invoiceId ? Number(form.invoiceId) : null,
         paymentMethod: form.paymentMethod,
-        paymentMethodDetails: form.paymentMethod === "OTHER" ? form.paymentMethodDetails.trim() : null,
-        amount: Number(form.amount),
+        paymentMethodDetails: form.paymentMethod === "OTHER" ? form.paymentMethodDetails.trim() || null : null,
+        amount: form.amount === "" ? null : Number(form.amount),
         reference: form.reference.trim() || null,
         notes: form.notes.trim() || null,
         createdAt: dateTouched && form.createdAt ? (form.createdAt.length === 16 ? `${form.createdAt}:00` : form.createdAt) : undefined,
@@ -173,9 +172,9 @@ export default function CustomerTransactions({
         <FormDialog title={editingTransaction ? "تعديل معاملة العميل" : "إضافة معاملة للعميل"} onClose={() => { setShowForm(false); setEditingTransaction(null); }} busy={saving}><form className="panel form-grid" onSubmit={save}>
           <label>حركة المبلغ<MuiSelect value={form.type} onChange={(event) => setForm({ ...form, type: event.target.value })}><option value="INCOME">استلمنا منه</option><option value="EXPENSE">دفعنا له</option></MuiSelect></label>
           <label>طريقة الدفع<MuiSelect value={form.paymentMethod} onChange={(event) => setForm({ ...form, paymentMethod: event.target.value })}><option value="CASH">نقدي</option><option value="VODAFONE_CASH">فودافون كاش</option><option value="ORANGE_CASH">أورنج كاش</option><option value="ETISALAT_CASH">اتصالات كاش</option><option value="WE_PAY">WE Pay</option><option value="INSTAPAY">إنستا باي</option><option value="POSTAL_TRANSFER">البريد المصري</option><option value="BANK_TRANSFER">تحويل بنكي</option><option value="OTHER">محفظة أخرى</option></MuiSelect></label>
-          {form.paymentMethod === "OTHER" && <label>اسم المحفظة<MuiInput required value={form.paymentMethodDetails} onChange={(event) => setForm({ ...form, paymentMethodDetails: event.target.value })} /></label>}
-          <label>التاريخ والوقت<MuiInput type="datetime-local" required value={form.createdAt} onChange={(event) => { setDateTouched(true); setForm({ ...form, createdAt: event.target.value }); }} /><small className="muted">لو ما غيّرتش الوقت، هيتسجل وقت الحفظ تلقائيًا.</small></label>
-          <label>المبلغ<MuiInput type="number" min="0.01" step="0.01" required value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} /></label>
+          {form.paymentMethod === "OTHER" && <label>اسم المحفظة<MuiInput value={form.paymentMethodDetails} onChange={(event) => setForm({ ...form, paymentMethodDetails: event.target.value })} /></label>}
+          <label>التاريخ والوقت<MuiInput type="datetime-local" value={form.createdAt} onChange={(event) => { setDateTouched(true); setForm({ ...form, createdAt: event.target.value }); }} /><small className="muted">لو ما غيّرتش الوقت، هيتسجل وقت الحفظ تلقائيًا.</small></label>
+          <label>المبلغ<MuiInput type="number" step="any" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} /></label>
           <label>رقم العملية<MuiInput value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} /></label>
           <div className="wide-field"><NoteField label="ملاحظات المعاملة" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} rows={3} /></div>
           {receipt && <span className="muted">الإيصال: {receipt.name}</span>}

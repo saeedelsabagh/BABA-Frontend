@@ -3,7 +3,7 @@ import FormDialog from "./FormDialog.jsx";
 import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
 
 import { useMemo, useState } from "react";
-import { api } from "../api/baba.js";
+import { api } from "../api/baba.jsx";
 import {
   Plus,
   Search,
@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 
 const money = (n) =>
-  `${Number(n || 0).toLocaleString("en-US")} ج.م`;
+  `${Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 20 })} ج.م`;
 
 export default function FixedPrices({
   customers = [],
@@ -52,11 +52,7 @@ export default function FixedPrices({
     if (!selectedCustomer) return;
     const existing = selectedCustomerPrices.find((price) => price.productId === product.id);
     const value = draftPrices[product.id] ?? (existing ? String(existing.price) : "");
-    const numericPrice = Number(value);
-    if (value === "" || !Number.isFinite(numericPrice) || numericPrice < 0) {
-      alert("اكتب سعرًا صحيحًا للعميل.");
-      return;
-    }
+    const numericPrice = value === "" ? null : Number(value);
     const payload = { customerId: selectedCustomer.id, productId: product.id, price: numericPrice };
     try {
       const saved = existing
@@ -66,7 +62,7 @@ export default function FixedPrices({
       setPrices((previous) => existing
         ? previous.map((item) => item.id === existing.id ? row : item)
         : [...previous, row]);
-      setDraftPrices((previous) => ({ ...previous, [product.id]: String(numericPrice) }));
+      setDraftPrices((previous) => ({ ...previous, [product.id]: value }));
       await onRefresh?.();
     } catch (error) {
       alert(error.message || "تعذر حفظ سعر الصنف للعميل");
@@ -103,8 +99,8 @@ export default function FixedPrices({
     e.preventDefault();
     const customer = (selectedCustomer || bigCustomers.find((item) => item.name === form.customer));
     const product = products.find((item) => item.name === form.product.trim());
-    const numericPrice = Number(form.price);
-    if (!customer || !product || !Number.isFinite(numericPrice) || numericPrice < 0) return;
+    const numericPrice = form.price === "" ? null : Number(form.price);
+    if (!customer || !product) return;
     const payload = { customerId: customer.id, productId: product.id, price: numericPrice };
     try {
       const saved = editing
@@ -197,7 +193,6 @@ export default function FixedPrices({
               العميل
 
               <MuiSelect
-                required
                 value={form.customer}
                 onChange={(e) =>
                   setForm({
@@ -223,7 +218,6 @@ export default function FixedPrices({
 
             <MuiInput
               type="text"
-              required
               list="fixed-price-products"
               value={form.product}
               onChange={(e) =>
@@ -250,9 +244,7 @@ export default function FixedPrices({
 
             <MuiInput
               type="number"
-              min="0"
               step="any"
-              required
               value={form.price}
               onChange={(e) =>
                 setForm({
@@ -315,7 +307,7 @@ export default function FixedPrices({
                       <TableCell>{money(product.wholesalePrice)}</TableCell>
                       <TableCell>{money(product.retailPrice)}</TableCell>
                       <TableCell>
-                        <MuiInput type="number" min="0" step="any" value={value} onChange={(event) => setDraftPrices((previous) => ({ ...previous, [product.id]: event.target.value }))} placeholder="أدخل سعر العميل" />
+                        <MuiInput type="number" step="any" value={value} onChange={(event) => setDraftPrices((previous) => ({ ...previous, [product.id]: event.target.value }))} placeholder="أدخل سعر العميل" />
                       </TableCell>
                       <TableCell>
                         <div className="row-actions">

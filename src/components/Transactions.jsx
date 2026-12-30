@@ -20,14 +20,14 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { printTransaction } from "../printTransaction.js";
+import { printTransaction } from "../printTransaction.jsx";
 import InfiniteLoadMore from "./InfiniteLoadMore.jsx";
-import { api } from "../api/baba.js";
-import { toTransactionView, transactionTypes, transactionTypeInfo, currentLocalDateTime } from "../api/transactions.js";
+import { api } from "../api/baba.jsx";
+import { toTransactionView, transactionTypes, transactionTypeInfo, currentLocalDateTime } from "../api/transactions.jsx";
 import InvoicePicker from "./InvoicePicker.jsx";
 
 const money = (value) =>
-  `${Number(value || 0).toLocaleString("en-US")} ج.م`;
+  `${Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 20 })} ج.م`;
 
 const emptyForm = () => ({
   customerId: "",
@@ -134,10 +134,6 @@ export default function Transactions({
     setSaveError("");
 
     const selectedCustomer = customers.find((customer) => String(customer.id) === String(form.customerId));
-    if (transactionTypeInfo(form.type).needsCustomer && !selectedCustomer) {
-      setSaveError("اختار العميل أو التاجر المرتبط بالمعاملة.");
-      return;
-    }
     const paymentMethods = {
       "نقدي": "CASH",
       "تحويل بنكي": "BANK_TRANSFER",
@@ -150,26 +146,17 @@ export default function Transactions({
       "طريقة دفع أخرى": "OTHER",
     };
 
-    if (!paymentMethods[form.method]) {
-      setSaveError("اختر طريقة الدفع لإضافة المعاملة.");
-      return;
-    }
-    if (form.method === "طريقة دفع أخرى" && !form.otherMethod.trim()) {
-      setSaveError("أدخل اسم طريقة الدفع الأخرى.");
-      return;
-    }
-
-    const amount = Number(form.amount) || 0;
+    const amount = form.amount === "" ? null : Number(form.amount);
     const payload = {
       customerId: selectedCustomer?.id || null,
       invoiceId: form.invoiceId ? Number(form.invoiceId) : null,
       type: form.type,
-      paymentMethod: paymentMethods[form.method],
+      paymentMethod: paymentMethods[form.method] || null,
       paymentMethodDetails: form.method === "طريقة دفع أخرى"
-        ? form.otherMethod.trim()
+        ? form.otherMethod.trim() || null
         : null,
       amount,
-      createdAt: dateTouched ? (form.date.length === 16 ? `${form.date}:00` : form.date) : undefined,
+      createdAt: dateTouched && form.date ? (form.date.length === 16 ? `${form.date}:00` : form.date) : undefined,
       reference: form.reference.trim() || null,
       notes: form.note.trim() || null,
     };
@@ -396,9 +383,7 @@ export default function Transactions({
 
             <MuiInput
               type="number"
-              min="0.01"
-              step="0.01"
-              required
+              step="any"
               value={form.amount}
               onChange={(event) =>
                 setForm({
@@ -413,7 +398,6 @@ export default function Transactions({
             طريقة الدفع
 
             <MuiSelect
-              required
               value={form.method}
               onChange={(event) =>
                 setForm({
@@ -440,7 +424,6 @@ export default function Transactions({
             <label>
               اسم طريقة الدفع
               <MuiInput
-                required
                 value={form.otherMethod}
                 onChange={(event) => setForm({ ...form, otherMethod: event.target.value })}
                 placeholder="مثال: محفظة أو طريقة دفع أخرى"
@@ -453,7 +436,6 @@ export default function Transactions({
 
             <MuiInput
               type="datetime-local"
-              required
               value={form.date}
               onChange={(event) => {
                 setDateTouched(true);

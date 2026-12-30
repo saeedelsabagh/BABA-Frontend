@@ -2,8 +2,8 @@
 import FormDialog from "./FormDialog.jsx";
 import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
 import { Fragment, useCallback, useMemo, useRef, useState } from "react";
-import { api } from "../api/baba.js";
-import { printInvoice } from "../printInvoice.js";
+import { api } from "../api/baba.jsx";
+import { printInvoice } from "../printInvoice.jsx";
 import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
 import { toInvoiceView } from "../api/invoices.js";
 import {
@@ -23,20 +23,19 @@ import {
 
 const formatMoney = (amount) =>
   new Intl.NumberFormat("ar-EG", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 20,
   }).format(amount) + " ج.م";
 
 const getSubtotal = (invoice) =>
   invoice.items.reduce(
     (total, item) => total + Number(item.lineTotal ?? (
-      Math.max(0, Number(item.quantity) || 0) * Math.max(0, Number(item.price) || 0)
+      Number(item.quantity || 0) * Number(item.price || 0)
       - Number(item.discount || 0)
     )),
     0,
   );
-const getDiscount = (invoice) =>
-  Math.min(getSubtotal(invoice), Math.max(0, Number(invoice.discount) || 0));
+const getDiscount = (invoice) => Number(invoice.discount || 0);
 
 const getInvoiceTotal = (invoice) =>
   getSubtotal(invoice) - getDiscount(invoice);

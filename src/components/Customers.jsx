@@ -1,6 +1,6 @@
 import FormDialog from "./FormDialog.jsx";
 ﻿import { MuiInput } from "./MuiControls.jsx";
-import { api } from "../api/baba.js";
+import { api } from "../api/baba.jsx";
 import {
   Button,
   Table,
@@ -31,7 +31,6 @@ export default function Customers({ setCustomers, onOpenCustomer, onRefresh, cur
 
   const add = async (e) => {
     e.preventDefault();
-    if (!form.name.trim()) return;
     try {
       const payload = {
         name: form.name.trim(),
@@ -140,7 +139,6 @@ export default function Customers({ setCustomers, onOpenCustomer, onRefresh, cur
           <label>
             اسم العميل
             <MuiInput
-              required
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
               placeholder="اسم العميل"

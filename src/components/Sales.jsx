@@ -1,10 +1,11 @@
-import useInvoiceProductSearch from "./useInvoiceProductSearch.js";
+import useInvoiceProductSearch from "./useInvoiceProductSearch.jsx";
 import { MuiInput, MuiSelect } from "./MuiControls.jsx";
 import NoteField from "./NoteField.jsx";
 import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
 
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { api } from "../api/baba.js";
+import { api } from "../api/baba.jsx";
+import { overStockMessage } from "../stockCheck.jsx";
 import {
   Search,
   ArrowRight,
@@ -18,7 +19,7 @@ import {
 } from "lucide-react";
 
 const money = (value) =>
-  `${Number(value || 0).toLocaleString("en-US")} ج.م`;
+  `${Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 20 })} ج.م`;
 
 const normalizeSearch = (value = "") => String(value)
   .normalize("NFKC")
@@ -39,7 +40,7 @@ const existingCart = (invoice) => invoice?.items?.map((item) => ({
   id: `${item.warehouseId}:${item.productId}`, itemId: item.id, productId: item.productId,
   warehouseId: item.warehouseId, warehouseName: item.warehouseName || "",
   name: item.productName || item.name, price: Number(item.unitPrice || item.price || 0),
-  catalogPrice: Number(item.unitPrice || item.price || 0), quantity: Number(item.quantity),
+  catalogPrice: Number(item.unitPrice || item.price || 0), quantity: item.quantity == null ? "" : Number(item.quantity),
   stock: Number.MAX_SAFE_INTEGER, discount: Number(item.discount || 0), notes: item.notes || "",
 })) || [];
 
@@ -75,7 +76,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
       setCart((current) => current.map((row) => {
         const stock = stocks.find((item) => item.warehouseId === row.warehouseId && item.productId === row.productId);
         return stock ? { ...row, warehouseName: stock.warehouseName,
-          stock: Number(stock.quantity) + row.quantity } : row;
+          stock: Number(stock.quantity) + Number(initialInvoice.items.find((item) => item.id === row.itemId)?.quantity || 0) } : row;
       }));
     }).catch(() => {});
     return () => { active = false; };
@@ -90,21 +91,18 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
     0,
   );
 
-  const discountAmount = Math.min(
-    subtotal,
-    Math.max(0, Number(discount) || 0),
-  );
+  const discountAmount = Number(discount || 0);
 
-  const total = Math.max(0, subtotal - discountAmount);
+  const total = subtotal - discountAmount;
 
   const paid = initialInvoice ? Number(initialInvoice.paid || 0) : payments.reduce(
     (sum, payment) =>
-      sum + Math.max(0, Number(payment.amount) || 0),
+      sum + Number(payment.amount || 0),
     0,
   );
 
-  const remaining = Math.max(0, total - paid);
-  const overpaid = Math.max(0, paid - total);
+  const remaining = total - paid;
+  const overpaid = paid - total;
 
   const addProduct = (product) => {
     const price = Number(direction === "PURCHASE"
@@ -114,12 +112,8 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
     setCart((previous) => {
       const existing = previous.find((item) => item.productId === product.productId && item.warehouseId === product.warehouseId);
       if (existing) {
-        if (direction === "SALE" && existing.quantity >= stock) {
-          alert("الكمية المطلوبة غير متاحة في المخزون.");
-          return previous;
-        }
         return previous.map((item) => item.productId === product.productId && item.warehouseId === product.warehouseId
-          ? { ...item, quantity: item.quantity + 1 }
+          ? { ...item, quantity: Number(item.quantity || 0) + 1 }
           : item);
       }
       return [...previous, {
@@ -136,23 +130,9 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
     });
   };
   const updateQuantity = (id, value) => {
-    const quantity = Number(value);
-    const item = cart.find((row) => row.id === id);
-
-    if (!item) return;
-
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      return;
-    }
-
-    if (direction === "SALE" && quantity > item.stock) {
-      alert("الكمية أكبر من المتاح في المخزون.");
-      return;
-    }
-
     setCart((previous) =>
       previous.map((row) =>
-        row.id === id ? { ...row, quantity } : row,
+        row.id === id ? { ...row, quantity: value } : row,
       ),
     );
   };
@@ -191,19 +171,37 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
       return;
     }
 
-    if (discountAmount > subtotal) {
-      alert("الخصم لا يمكن أن يتجاوز إجمالي الأصناف.");
-      return;
-    }
-
-    if (direction === "SALE" && !initialInvoice && overpaid > 0) {
-      alert("المبلغ المدفوع أكبر من صافي الفاتورة.");
-      return;
-    }
-
-    if (direction === "SALE" && !initialInvoice && paid < total) {
-      alert("المبلغ المدفوع أكبر من صافي الفاتورة.");
-      return;
+    if (direction === "SALE") {
+      // Early over-stock check only (no other validation). When editing,
+      // each original row's stored available already includes its own
+      // original quantity, so rebuild it as current stock + every original
+      // row of the same product/warehouse before grouping; a row added
+      // during editing carries current stock, so add the original total
+      // back. Rows whose available quantity is still unknown are skipped
+      // and left for the backend to decide.
+      const originalTotals = new Map();
+      const originalByItemId = new Map();
+      for (const item of initialInvoice?.items || []) {
+        const key = `${item.warehouseId}:${item.productId}`;
+        originalTotals.set(key, (originalTotals.get(key) || 0) + Number(item.quantity || 0));
+        originalByItemId.set(item.id, Number(item.quantity || 0));
+      }
+      const overStock = overStockMessage(cart.map((item) => {
+        const key = `${item.warehouseId}:${item.productId}`;
+        const stored = Number(item.stock);
+        const known = Number.isFinite(stored) && stored < Number.MAX_SAFE_INTEGER;
+        const available = !known ? null
+          : item.itemId && originalByItemId.has(item.itemId)
+            ? stored - originalByItemId.get(item.itemId) + (originalTotals.get(key) || 0)
+            : stored + (originalTotals.get(key) || 0);
+        return { productId: item.productId, warehouseId: item.warehouseId,
+          name: item.name, warehouseName: item.warehouseName,
+          quantity: item.quantity, available };
+      }));
+      if (overStock) {
+        alert(overStock);
+        return;
+      }
     }
 
     if (typeof onCompleteSale !== "function") {
@@ -226,18 +224,18 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
         productId: item.productId,
         warehouseId: item.warehouseId,
         name: item.name,
-        quantity: item.quantity,
+        quantity: item.quantity === "" || item.quantity == null ? null : Number(item.quantity),
         price: item.price,
         catalogPrice: item.catalogPrice ?? item.price,
-        discount: Number(item.discount || 0),
+        discount: item.discount === "" || item.discount == null ? null : Number(item.discount),
         notes: item.notes?.trim() || null,
-        total: item.price * item.quantity,
+        total: item.price * Number(item.quantity || 0),
       })),
       subtotal,
-      discount: discountAmount,
+      discount: discount === "" ? null : discountAmount,
       total,
       payments: direction === "PURCHASE" ? [] : payments
-        .filter((payment) => Number(payment.amount) > 0)
+        .filter((payment) => payment.amount !== "" && payment.amount != null)
         .map((payment) => ({
           method: payment.method,
           amount: Number(payment.amount),
@@ -326,7 +324,6 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
     value={customer}
     onChange={(e) => setCustomer(e.target.value)}
     disabled={Boolean(initialInvoice)}
-    required
   />
 </div><div className="retail-form-field">
   <label htmlFor="customerPhone">رقم تليفون العميل</label>
@@ -387,12 +384,11 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
                 product.quantity ?? product.stock ?? 0,
               );
 
-              const available = direction === "PURCHASE" || stock > 0;
               return (
-                <TableRow key={product.id} className="invoice-product-choice" tabIndex={available ? 0 : -1}
-                  aria-disabled={!available} title={available ? "اضغط لإضافة الصنف للفاتورة" : "الصنف غير متاح"}
-                  onClick={() => { if (available) addProduct(product); }}
-                  onKeyDown={(event) => { if (available && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); addProduct(product); } }}>
+                <TableRow key={product.id} className="invoice-product-choice" tabIndex={0}
+                  title="اضغط لإضافة الصنف للفاتورة"
+                  onClick={() => addProduct(product)}
+                  onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); addProduct(product); } }}>
                   <TableCell><strong>{product.name}</strong></TableCell><TableCell>{product.warehouseName || "—"}</TableCell>
                   <TableCell>{direction === "SALE" ? stock : "—"}</TableCell>
                   <TableCell>{money(direction === "PURCHASE" ? product.purchaseUnitPrice : price)}</TableCell>
@@ -444,9 +440,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
                       <MuiInput
                         className="retail-quantity-input"
                         type="number"
-                        min="0.001"
                         step="any"
-                        max={item.stock}
                         value={item.quantity}
                         onClick={(event) => event.stopPropagation()}
                         onChange={(event) =>
@@ -507,9 +501,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
 
               <MuiInput
                 type="number"
-                min="0"
-                max={subtotal}
-                step="0.01"
+                step="any"
                 value={discount}
                 onChange={(event) =>
                   setDiscount(event.target.value)
@@ -566,8 +558,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
 
                   <MuiInput
                     type="number"
-                    min="0"
-                    step="0.01"
+                    step="any"
                     value={payment.amount}
                     placeholder="المبلغ"
                     onChange={(event) =>
@@ -638,11 +629,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
       </div><div className="form-actions invoice-create-actions invoice-editor-actions"><Button
                 type="button"
                 className="btn-primary retail-confirm-sale"
-                disabled={
-                  saving ||
-                  !cart.length ||
-                  (direction === "SALE" && !initialInvoice && (paid !== total || overpaid > 0))
-                }
+                disabled={saving}
                 onClick={completeSale}
               >
                 <CheckCircle2 size={20} />

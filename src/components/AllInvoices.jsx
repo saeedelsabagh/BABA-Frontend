@@ -11,12 +11,12 @@ import {
 
 import { Fragment, useCallback, useMemo, useRef, useState } from "react";
 import { Search, ChevronDown, ChevronUp, X, Trash2, Pencil, Printer } from "lucide-react";
-import { api } from "../api/baba.js";
-import { printInvoice } from "../printInvoice.js";
+import { api } from "../api/baba.jsx";
+import { printInvoice } from "../printInvoice.jsx";
 import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
 import { toInvoiceView } from "../api/invoices.js";
 
-const money = (n) => `${Number(n || 0).toLocaleString("en-US")} ج.م`;
+const money = (n) => `${Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 20 })} ج.م`;
 const invoiceKind = (invoice) => invoice.isWaste ? "تالف" : invoice.isReturn ? "مرتجع" : invoice.direction === "PURCHASE" ? "شراء" : "بيع";
 
 export default function AllInvoices({ invoices = [], paymentSummary = {}, onRefresh, onEdit }) {
@@ -47,7 +47,7 @@ export default function AllInvoices({ invoices = [], paymentSummary = {}, onRefr
     0,
   );
 
-  const remainingTotal = Math.max(0, total - paid);
+  const remainingTotal = total - paid;
 
   const removeInvoice = async (invoice) => {
     if (invoice.isReturn) return;
@@ -133,10 +133,7 @@ export default function AllInvoices({ invoices = [], paymentSummary = {}, onRefr
 
             <TableBody>
               {visibleItems.map((inv, index) => {
-                const remaining = Math.max(
-                  0,
-                  Number(inv.total || 0) - Number(inv.paid || 0),
-                );
+                const remaining = Number(inv.total || 0) - Number(inv.paid || 0);
 
                 const isExpanded = expanded === inv.id;
 

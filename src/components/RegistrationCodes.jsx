@@ -1,7 +1,7 @@
 import FormDialog from "./FormDialog.jsx";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Button, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from "@mui/material";
-import { api } from "../api/baba.js";
+import { api } from "../api/baba.jsx";
 const endpoint = "/api/admin/registration-codes";
 export default function RegistrationCodes() {
  const [rows, setRows] = useState([]), [label, setLabel] = useState("");
@@ -29,8 +29,8 @@ export default function RegistrationCodes() {
   {newCode && <Alert severity="success" sx={{ my: 2 }}><Typography>انسخ الكود الآن؛ لن يظهر مرة أخرى بعد مغادرة الصفحة.</Typography><TextField fullWidth value={newCode} slotProps={{ input: { readOnly: true }, htmlInput: { dir: "ltr", "aria-label": "الكود الجديد" } }} /></Alert>}
   <Button variant="contained" onClick={() => setFormOpen(true)} sx={{ my: 2 }}>إضافة كود تسجيل</Button>
   <FormDialog open={formOpen} title="توليد كود تسجيل" onClose={() => setFormOpen(false)} busy={busy} maxWidth="sm">{error && <Alert severity="error">{error}</Alert>}<Stack component="form" direction={{ xs: "column", sm: "row" }} spacing={2} onSubmit={create} sx={{ my: 2 }}>
-   <TextField label="وصف الكود" value={label} onChange={e => setLabel(e.target.value)} required slotProps={{ htmlInput: { maxLength: 100 } }} />
-   <Button type="submit" variant="contained" disabled={busy || !label.trim()}>توليد كود</Button>
+   <TextField label="وصف الكود" value={label} onChange={e => setLabel(e.target.value)} />
+   <Button type="submit" variant="contained" disabled={busy}>توليد كود</Button>
    <Button disabled={busy} onClick={() => reload().catch(e => setError(e.message))}>تحديث</Button>
   </Stack></FormDialog>
   <TableContainer><Table><TableHead><TableRow>{["الوصف", "تاريخ الإنشاء", "عدد التسجيلات", "الحالة", "الإجراء"].map(t => <TableCell key={t}>{t}</TableCell>)}</TableRow></TableHead><TableBody>

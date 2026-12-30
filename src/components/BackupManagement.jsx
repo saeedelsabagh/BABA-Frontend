@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Card, CardContent, FormControlLabel, Stack, Switch, Typography } from "@mui/material";
-import { backups, directoryHandle, saveDirectoryHandle, saveVerifiedBackup } from "../api/backups.js";
+import { backups, directoryHandle, saveDirectoryHandle, saveVerifiedBackup } from "../api/backups.jsx";
 
 const formatSize = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 

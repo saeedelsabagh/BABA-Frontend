@@ -5,21 +5,45 @@ const API_BASE_URL = (configuredApiUrl || (import.meta.env.DEV ? "http://localho
   .replace(/\/+$/, "")
   .replace(/\/api$/, "");
 
+// Pull the backend's own error text out of whatever shape it sent, so an
+// Arabic message (e.g. the over-stock message) reaches the user as-is
+// instead of being replaced by a generic one.
+const backendErrorMessage = (body) => {
+  if (!body) return "";
+  if (typeof body === "string") return body;
+  const candidates = [body.message, body.error, body.detail, body.title]
+    .filter((value) => typeof value === "string" && value.trim());
+  const list = body.errors || body.fieldErrors || body.violations;
+  if (Array.isArray(list)) {
+    candidates.push(...list.map((item) => typeof item === "string" ? item
+      : item?.message || item?.defaultMessage || item?.detail || "")
+      .filter((value) => typeof value === "string" && value.trim()));
+  } else if (list && typeof list === "object") {
+    candidates.push(...Object.values(list)
+      .flatMap((value) => Array.isArray(value) ? value : [value])
+      .filter((value) => typeof value === "string" && value.trim()));
+  }
+  return candidates.find((value) => /[\u0600-\u06FF]/.test(value)) || candidates[0] || "";
+};
+
 const arabicApiError = (message, status) => {
   const text = String(message || "").trim();
   if (/[\u0600-\u06FF]/.test(text)) return text;
+  // Keep the backend's own reason visible instead of hiding it behind a
+  // generic message (e.g. duplicate product in the same warehouse).
+  const withDetail = (arabic) => text ? `${arabic} (${text})` : arabic;
 
   if (status === 401) return "بيانات الدخول غير صحيحة أو انتهت الجلسة.";
   if (status === 403) return "ليست لديك صلاحية لتنفيذ هذا الإجراء.";
   if (status === 429) return "محاولات كثيرة. انتظر دقيقة ثم حاول مرة أخرى.";
   const normalized = text.toLowerCase();
   if (normalized.includes("insufficient stock") || normalized.includes("stock")) {
-    const requested = text.match(/requested\s+(\d+)/i)?.[1];
-    const available = text.match(/available\s+(\d+)/i)?.[1];
+    const requested = text.match(/requested\s+(-?[\d.]+)/i)?.[1];
+    const available = text.match(/available\s+(-?[\d.]+)/i)?.[1];
     if (requested && available) {
-      return `الكمية غير كافية في المخزن. المطلوب ${requested} والمتاح ${available}.`;
+      return `الكمية المطلوبة أكبر من المتاحة في المخزن. المطلوب ${requested} والمتاح ${available}.`;
     }
-    return "الكمية المطلوبة غير متاحة في المخزن. قلل الكمية أو اختر مخزنًا آخر.";
+    return withDetail("الكمية المطلوبة أكبر من المتاحة في المخزن.");
   }
   if (status === 413 || normalized.includes("10 mb") || normalized.includes("too large")) {
     return "حجم الملف أكبر من المسموح. يجب ألا يتجاوز حجم الصورة 10 ميجابايت.";
@@ -28,17 +52,17 @@ const arabicApiError = (message, status) => {
     return "السجل المطلوب غير موجود أو تم حذفه. حدّث الصفحة وحاول مرة أخرى.";
   }
   if (status === 409 || normalized.includes("already exists") || normalized.includes("duplicate")) {
-    return "توجد بيانات متعارضة أو مكررة. حدّث الصفحة وراجع البيانات.";
+    return withDetail("توجد بيانات مكررة أو متعارضة.");
   }
   if (status === 400 || normalized.includes("validation") || normalized.includes("required")
       || normalized.includes("invalid") || normalized.includes("cannot")
       || normalized.includes("must be") || normalized.includes("exceed")) {
-    return "البيانات المدخلة غير مكتملة أو غير صحيحة. راجع الحقول وحاول مرة أخرى.";
+    return withDetail("رفض الخادم البيانات المدخلة.");
   }
   if (normalized.includes("failed to fetch") || normalized.includes("networkerror")) {
     return "تعذر الاتصال بالخادم. تأكد من تشغيل الباك إند ثم حاول مرة أخرى.";
   }
-  return "حدث خطأ أثناء تنفيذ الطلب. حاول مرة أخرى.";
+  return withDetail("حدث خطأ أثناء تنفيذ الطلب.");
 };
 
 let csrfToken = null;
@@ -80,9 +104,13 @@ async function request(path, options = {}) {
  }
  if (response.status === 401 && !["/api/auth/login", "/api/auth/register"].includes(path)) clearSession();
  if (response.status === 204) return null;
- const body = await response.json().catch(() => ({}));
- if (!response.ok) throw new Error(arabicApiError(body.message || body.error, response.status));
- return body;
+ const rawBody = await response.text().catch(() => "");
+ let body = null;
+ try { body = rawBody ? JSON.parse(rawBody) : null; } catch { body = null; }
+ if (!response.ok) {
+  throw new Error(arabicApiError(backendErrorMessage(body) || (body ? "" : rawBody), response.status));
+ }
+ return body ?? {};
  } finally {
   finishButtonRequest();
  }

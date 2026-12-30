@@ -55,7 +55,7 @@ export function buildStockMovementsPrintHtml({ rows, filters, printedAt = new Da
         '</td><td>' + escapeHtml(movementLabel(row)) +
         '</td><td>' + escapeHtml(row.productName || "صنف محذوف") +
         '</td><td>' + escapeHtml(row.warehouseName || "مخزن محذوف") +
-        '</td><td>' + (Number.isFinite(quantity) ? quantity.toLocaleString("ar-EG") : "—") +
+        '</td><td>' + (Number.isFinite(quantity) ? quantity.toLocaleString("ar-EG", { maximumFractionDigits: 20 }) : "—") +
         '</td><td>' + escapeHtml(source) +
         '</td><td class="notes">' + escapeHtml(movementNoteArabic(row.notes) || "—") + '</td></tr>';
     }).join("")
