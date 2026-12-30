@@ -145,15 +145,15 @@ export default function Warehouses({
     if (!selectedWarehouse) return alert("اختار مخزن الأول.");
     const name = normalizeName(productForm.name);
     const quantity = Number(productForm.quantity);
-    const purchasePrice = Number(productForm.purchasePrice);
-    const wholesalePrice = Number(productForm.wholesalePrice);
+    const purchasePrice = productForm.purchasePrice === "" ? null : Number(productForm.purchasePrice);
+    const wholesalePrice = productForm.wholesalePrice === "" ? null : Number(productForm.wholesalePrice);
     const retailPrice = Number(productForm.retailPrice);
     const lowStockThreshold = Number(productForm.lowStockThreshold || 0);
-    if (!Number.isSafeInteger(quantity) || quantity < 0
-        || !Number.isSafeInteger(lowStockThreshold) || lowStockThreshold < 0
-        || !name || products.some((item) => compactName(item.name) === compactName(name))
-        || !Number.isFinite(purchasePrice) || purchasePrice < 0
-        || !Number.isFinite(wholesalePrice) || wholesalePrice < 0
+    if (!Number.isFinite(quantity) || quantity < 0
+        || !Number.isFinite(lowStockThreshold) || lowStockThreshold < 0
+        || !name || products.some((item) => normalizeName(item.name) === name)
+        || (purchasePrice !== null && (!Number.isFinite(purchasePrice) || purchasePrice < 0))
+        || (wholesalePrice !== null && (!Number.isFinite(wholesalePrice) || wholesalePrice < 0))
         || !Number.isFinite(retailPrice) || retailPrice < 0) {
       return alert("أدخل صنفًا جديدًا وكمية صفر أو أكثر، وراجع الأسعار.");
     }
@@ -183,11 +183,11 @@ export default function Warehouses({
     if (!stock) return;
     setShowProductForm(false);
     setEditingProduct({
-      stockId: stock.id, version: stock.version, name: product.name,
+      stockId: stock.id, productId: product.id, version: stock.version, name: product.name,
       unit: product.unit || "قطعة", code: product.code || "",
       description: product.description || "",
-      purchasePrice: String(product.purchasePrice ?? 0),
-      wholesalePrice: String(product.wholesalePrice ?? 0),
+      purchasePrice: product.purchasePrice == null ? "" : String(product.purchasePrice),
+      wholesalePrice: product.wholesalePrice == null ? "" : String(product.wholesalePrice),
       retailPrice: String(product.retailPrice ?? 0),
       quantity: String(stock.quantity),
       lowStockThreshold: String(stock.lowStockThreshold || 0),
@@ -201,13 +201,16 @@ export default function Warehouses({
     event.preventDefault();
     const name = normalizeName(editingProduct.name);
     const quantity = Number(editingProduct.quantity);
-    const purchasePrice = Number(editingProduct.purchasePrice);
-    const wholesalePrice = Number(editingProduct.wholesalePrice);
+    const purchasePrice = editingProduct.purchasePrice === "" ? null : Number(editingProduct.purchasePrice);
+    const wholesalePrice = editingProduct.wholesalePrice === "" ? null : Number(editingProduct.wholesalePrice);
     const retailPrice = Number(editingProduct.retailPrice);
     const lowStockThreshold = Number(editingProduct.lowStockThreshold || 0);
-    if (!name || !Number.isSafeInteger(quantity) || quantity < 0
-        || !Number.isSafeInteger(lowStockThreshold) || lowStockThreshold < 0
-        || [purchasePrice, wholesalePrice, retailPrice].some((value) => !Number.isFinite(value) || value < 0)) {
+    if (!name || products.some((item) => item.id !== editingProduct.productId && normalizeName(item.name) === name)
+        || !Number.isFinite(quantity) || quantity < 0
+        || !Number.isFinite(lowStockThreshold) || lowStockThreshold < 0
+        || (purchasePrice !== null && (!Number.isFinite(purchasePrice) || purchasePrice < 0))
+        || (wholesalePrice !== null && (!Number.isFinite(wholesalePrice) || wholesalePrice < 0))
+        || !Number.isFinite(retailPrice) || retailPrice < 0) {
       return alert("راجع الاسم والكمية والأسعار.");
     }
     setSavingProduct(true);
@@ -231,8 +234,8 @@ export default function Warehouses({
 
   const saveLowStockThreshold = async (stock, rawValue) => {
     const threshold = Number(rawValue);
-    if (!Number.isSafeInteger(threshold) || threshold < 0) {
-      alert("حد التنبيه لازم يكون رقمًا صحيحًا يبدأ من صفر.");
+    if (!Number.isFinite(threshold) || threshold < 0) {
+      alert("حد التنبيه لازم يكون رقمًا يبدأ من صفر.");
       await onRefresh?.();
       return;
     }
@@ -521,8 +524,8 @@ export default function Warehouses({
                     <label key={field}>{label}<input
                       autoFocus={field === "name"} type={type} maxLength={maxLength}
                       min={type === "number" ? "0" : undefined}
-                      step={type === "number" ? (field === "quantity" || field === "lowStockThreshold" ? "1" : "0.01") : undefined}
-                      required={["name", "purchasePrice", "wholesalePrice", "retailPrice", "quantity"].includes(field)}
+                      step={type === "number" ? (field === "quantity" || field === "lowStockThreshold" ? "any" : "0.01") : undefined}
+                      required={["name", "retailPrice", "quantity"].includes(field)}
                       value={(editingProduct || productForm)[field]}
                       onChange={(event) => editingProduct
                         ? changeProductField(field, event.target.value)
@@ -601,7 +604,7 @@ export default function Warehouses({
                           key={`${stock.id}-${stock.version}`}
                           type="number"
                           min="0"
-                          step="1"
+                          step="any"
                           aria-label={`حد التنبيه للصنف ${product.name}`}
                           title="احفظ القيمة بمغادرة الحقل"
                           defaultValue={stock.lowStockThreshold || 0}

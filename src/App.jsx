@@ -180,7 +180,7 @@ export default function App({ currentUser, onLogout }) {
           notes: operation.notes || "", items: [{ id: `return-item-${operation.id}`, productId: operation.productId,
             warehouseId: operation.warehouseId, name: operation.productName, productName: operation.productName,
             qty: Number(operation.quantity || 0), quantity: Number(operation.quantity || 0),
-            price: operation.customerId ? Number(operation.soldUnitPrice || 0) : Number(operation.totalValue || 0) / Math.max(1, Number(operation.quantity || 0)), unitPrice: operation.customerId ? Number(operation.soldUnitPrice || 0) : Number(operation.totalValue || 0) / Math.max(1, Number(operation.quantity || 0)),
+            price: operation.customerId ? Number(operation.soldUnitPrice || 0) : (Number(operation.quantity || 0) > 0 ? Number(operation.totalValue || 0) / Number(operation.quantity) : 0), unitPrice: operation.customerId ? Number(operation.soldUnitPrice || 0) : (Number(operation.quantity || 0) > 0 ? Number(operation.totalValue || 0) / Number(operation.quantity) : 0),
             lineTotal: operation.type === "WASTE" && operation.customerId ? Number(operation.soldUnitPrice || 0) * Number(operation.quantity || 0) : Number(operation.totalValue || 0), discount: 0, notes: operation.notes || "" }],
         }));
         setOperationInvoices(returnInvoices.sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))));

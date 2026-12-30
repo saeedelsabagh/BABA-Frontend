@@ -141,7 +141,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
 
     if (!item) return;
 
-    if (!Number.isInteger(quantity) || quantity < 1) {
+    if (!Number.isFinite(quantity) || quantity <= 0) {
       return;
     }
 
@@ -444,7 +444,8 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
                       <MuiInput
                         className="retail-quantity-input"
                         type="number"
-                        min="1"
+                        min="0.001"
+                        step="any"
                         max={item.stock}
                         value={item.quantity}
                         onClick={(event) => event.stopPropagation()}

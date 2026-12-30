@@ -114,7 +114,7 @@ export default function StockMovements({ products = [], warehouses = [], onRefre
   };
   const saveMovement = async (event) => {
     event.preventDefault();
-    if (!form.productId || !form.warehouseId || !form.quantity || Number(form.quantity) < 1) {
+    if (!form.productId || !form.warehouseId || !form.quantity || !(Number(form.quantity) > 0)) {
       alert("اكتب اسم الصنف واختاره من الاقتراحات، ثم اختار المخزن واكتب كمية صحيحة.");
       return;
     }
@@ -188,7 +188,7 @@ export default function StockMovements({ products = [], warehouses = [], onRefre
             {showProductSuggestions && !editing && productText && <div className="stock-product-suggestions">{productSuggestions.length ? productSuggestions.map((p) => <button type="button" key={p.id} onMouseDown={(e) => e.preventDefault()} onClick={() => { setForm((old) => ({ ...old, productId: String(p.id) })); setProductText(p.name); setShowProductSuggestions(false); }}>{p.name}</button>) : <span>لا توجد أصناف مطابقة في المخزن</span>}</div>}
           </label>
           <label>نوع الحركة<select value={form.type} onChange={(e) => setForm((old) => ({ ...old, type: e.target.value }))}><option value="IN">إضافة للمخزون</option><option value="OUT">صرف من المخزون</option></select></label>
-          <label>الكمية<input required type="number" min="1" step="1" value={form.quantity} onChange={(e) => setForm((old) => ({ ...old, quantity: e.target.value }))} /></label>
+          <label>الكمية<input required type="number" min="0.001" step="any" value={form.quantity} onChange={(e) => setForm((old) => ({ ...old, quantity: e.target.value }))} /></label>
           <label>التاريخ والوقت<input type="datetime-local" value={form.createdAt} onChange={(e) => setForm((old) => ({ ...old, createdAt: e.target.value }))} /></label>
           <label className="stock-movement-note-field">ملاحظات الحركة<textarea maxLength={1000} rows={2} value={form.notes} onChange={(e) => setForm((old) => ({ ...old, notes: e.target.value }))} placeholder="سبب الإضافة أو الصرف، أو أي تفاصيل مهمة" /></label>
         </div>

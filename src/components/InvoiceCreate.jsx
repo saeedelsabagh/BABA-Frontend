@@ -97,7 +97,7 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
     if (direction === "SALE" && !customerId) return alert("اختار عميلًا من الفئة المحددة أولًا.");
     if (direction === "PURCHASE" && !purchaseCustomerId) return alert("اختار العميل الذي تشتري منه أولًا.");
     if (!rows.length || rows.some((row) => !row.stock)) return alert("اختار الصنف والمخزن لكل سطر.");
-    if (rows.some((row) => !Number.isInteger(Number(row.quantity)) || Number(row.quantity) < 1)) return alert("الكمية لازم تكون عددًا صحيحًا لا يقل عن 1.");
+    if (rows.some((row) => !Number.isFinite(Number(row.quantity)) || Number(row.quantity) <= 0)) return alert("الكمية لازم تكون أكبر من صفر.");
     for (const row of rows) {
       if (direction === "PURCHASE") continue;
       const requestedQuantity = rows
@@ -260,7 +260,7 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
                       <TableCell>{index + 1}</TableCell>
                       <TableCell><strong>{row.stock.productName}</strong>{row.notes && <small className="invoice-item-note-indicator">ملاحظة محفوظة</small>}</TableCell>
                       <TableCell>{row.stock.warehouseName}</TableCell>
-                      <TableCell><MuiInput type="number" min="1" max={row.stock.quantity} value={row.quantity}
+                      <TableCell><MuiInput type="number" min="0.001" step="any" max={row.stock.quantity} value={row.quantity}
                         onClick={(event) => event.stopPropagation()}
                         onChange={(event) => updateRow(row.key, { quantity: event.target.value })} /></TableCell>
                       <TableCell>{money(row.stock.unitPrice)}</TableCell>
