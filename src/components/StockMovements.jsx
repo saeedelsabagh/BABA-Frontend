@@ -4,9 +4,9 @@ import { Activity, ClipboardList, Pencil, Plus, Printer, RefreshCw, Search, Tras
 import { api } from "../api/baba.jsx";
 import { overStockMessage } from "../stockCheck.jsx";
 import { movementNoteArabic, printStockMovementsReport } from "../printStockMovements.jsx";
+import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
 
 const today = () => new Date().toISOString().slice(0, 10);
-const dateValue = (value) => value ? String(value).slice(0, 10) : "";
 const number = (value) => Number(value || 0);
 const formatDate = (value) => value ? new Date(value).toLocaleString("ar-EG", { dateStyle: "medium", timeStyle: "short" }) : "—";
 const emptyForm = () => ({ productId: "", warehouseId: "", type: "IN", quantity: 1, createdAt: `${today()}T12:00`, notes: "" });
@@ -14,9 +14,6 @@ const isProtected = (movement) => movement.invoiceItemId != null || movement.typ
 const movementKind = (movement) => movement.notes?.startsWith("مرتجع مخزون ") ? "RETURN" : movement.type;
 
 export default function StockMovements({ products = [], warehouses = [], onRefresh }) {
-  const [movements, setMovements] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
   const [productId, setProductId] = useState("");
@@ -27,62 +24,40 @@ export default function StockMovements({ products = [], warehouses = [], onRefre
   const [type, setType] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [page, setPage] = useState(1);
+  const [summary, setSummary] = useState({ total: 0, inCount: 0, outCount: 0 });
+  const [printing, setPrinting] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
   const [form, setForm] = useState(emptyForm);
-  const pageSize = 12;
 
-  const loadMovements = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      let rows;
-      if (warehouseId && productId) {
-        const [warehouseRows, productRows] = await Promise.all([
-          api.movements.forWarehouse(warehouseId),
-          api.movements.forProduct(productId),
-        ]);
-        const productMovementIds = new Set(productRows.map((row) => String(row.id)));
-        rows = warehouseRows.filter((row) => productMovementIds.has(String(row.id)));
-      } else if (warehouseId) {
-        rows = await api.movements.forWarehouse(warehouseId);
-      } else if (productId) {
-        rows = await api.movements.forProduct(productId);
-      } else {
-        rows = await api.movements.list();
-      }
-      setMovements((rows || []).slice().sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")) || number(b.id) - number(a.id)));
-    } catch (e) {
-      setError(e.message || "تعذر تحميل حركات المخزون.");
-      setMovements([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [warehouseId, productId]);
+  // A typed-but-not-selected product name still filters (as before) by
+  // folding it into the server keyword; a selected product uses productId.
+  const filterParams = useMemo(() => ({
+    keyword: [search.trim(), productId ? "" : filterProductText.trim()].filter(Boolean).join(" "),
+    warehouseId: warehouseId || undefined,
+    productId: productId || undefined,
+    type: type || undefined,
+    fromDate: fromDate || undefined,
+    toDate: toDate || undefined,
+  }), [search, filterProductText, warehouseId, productId, type, fromDate, toDate]);
+  const filterKey = JSON.stringify(filterParams);
 
-  useEffect(() => { loadMovements(); }, [loadMovements]);
+  const fetchPage = useCallback((page, size) => api.movements.page({ ...filterParams, page, size }), [filterParams]);
+  const { items: visibleRows, totalCount, hasMore, loading, error, loadMore, reload: reloadMovements } =
+    useBackendInfiniteList(fetchPage, filterKey);
 
-  const filtered = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase();
-    const productTerm = filterProductText.trim().toLocaleLowerCase();
-    return movements.filter((row) => {
-      const movementDate = dateValue(row.createdAt);
-      const matchesTerm = !term || [row.productName, row.warehouseName, row.notes, row.id]
-        .some((value) => String(value || "").toLocaleLowerCase().includes(term));
-      const matchesProduct = !productTerm || String(row.productName || "").toLocaleLowerCase().includes(productTerm);
-      return matchesTerm && matchesProduct && (!type || movementKind(row) === type)
-        && (!fromDate || movementDate >= fromDate) && (!toDate || movementDate <= toDate);
-    });
-  }, [movements, search, filterProductText, type, fromDate, toDate]);
+  const loadSummary = useCallback(async () => {
+    try { setSummary(await api.movements.summary(filterParams)); } catch { /* cards keep last values */ }
+  }, [filterParams]);
+  useEffect(() => { loadSummary(); }, [loadSummary]);
 
-  useEffect(() => setPage(1), [search, warehouseId, productId, filterProductText, type, fromDate, toDate]);
+  const loadMovements = useCallback(async () => { await Promise.all([reloadMovements(), loadSummary()]); },
+    [reloadMovements, loadSummary]);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const visibleRows = filtered.slice((page - 1) * pageSize, page * pageSize);
-  const incomingMovementsCount = filtered.filter((row) => row.type === "IN").length;
-  const outgoingMovementsCount = filtered.filter((row) => row.type === "OUT").length;
+  const incomingMovementsCount = Number(summary.inCount || 0);
+  const outgoingMovementsCount = Number(summary.outCount || 0);
 
   const availableProducts = useMemo(() => {
     if (editing) return products;
@@ -152,18 +127,32 @@ export default function StockMovements({ products = [], warehouses = [], onRefre
   };
   const deleteMovement = async (row) => {
     if (!window.confirm(`تأكيد حذف حركة ${row.type === "IN" ? "إضافة" : "صرف"} الصنف «${row.productName}»؟ سيتم عكس أثرها على رصيد المخزن.`)) return;
+    setDeletingId(row.id);
     try {
       await api.movements.remove(row.id);
       await onRefresh?.();
       await loadMovements();
     } catch (e) {
       alert(e.message || "تعذر حذف الحركة.");
+    } finally {
+      setDeletingId(null);
     }
   };
-  const printResults = () => {
+  const printResults = async () => {
+    if (printing) return;
+    setPrinting(true);
     try {
+      const rows = [];
+      let page = 0;
+      let hasNext = true;
+      while (hasNext) {
+        const result = await api.movements.page({ ...filterParams, page, size: 100 });
+        rows.push(...(result.content || []));
+        hasNext = Boolean(result.hasNext);
+        page += 1;
+      }
       printStockMovementsReport({
-        rows: filtered,
+        rows,
         filters: {
           warehouse: warehouses.find((item) => String(item.id) === String(warehouseId))?.name,
           product: filterProductText.trim() || products.find((item) => String(item.id) === String(productId))?.name,
@@ -175,6 +164,8 @@ export default function StockMovements({ products = [], warehouses = [], onRefre
       });
     } catch (error) {
       alert(error.message || "تعذر طباعة حركات المخزون.");
+    } finally {
+      setPrinting(false);
     }
   };
   const resetFilters = () => { setSearch(""); setWarehouseId(""); setProductId(""); setFilterProductText(""); setShowFilterProductSuggestions(false); setType(""); setFromDate(""); setToDate(""); };
@@ -184,19 +175,19 @@ export default function StockMovements({ products = [], warehouses = [], onRefre
       <div className="page-heading stock-movements-heading">
         <div><p className="eyebrow">المخازن</p><h1>حركات المخزون</h1><p className="muted">متابعة كل كميات الإضافة والصرف والتسويات المسجلة على الأصناف والمخازن.</p></div>
         <div className="stock-movements-heading-actions">
-          <button type="button" className="btn-secondary" onClick={printResults}><Printer size={17} /> طباعة النتائج</button>
+          <button type="button" className="btn-secondary" onClick={printResults} disabled={printing}><Printer size={17} /> {printing ? "جارٍ تجهيز الطباعة…" : "طباعة النتائج"}</button>
           <button type="button" className="btn-primary" onClick={openCreate}><Plus size={18} /> إضافة حركة</button>
         </div>
       </div>
 
       <div className="stats-grid stock-movement-stats">
-        <div className="stat-card stock-movement-stat stock-balance"><div className="stat-top"><span>عدد حركات المخزون</span><Activity size={20} /></div><strong>{filtered.length.toLocaleString("en-US")}</strong><small>عدد الحركات المطابقة للفلاتر الحالية</small></div>
+        <div className="stat-card stock-movement-stat stock-balance"><div className="stat-top"><span>عدد حركات المخزون</span><Activity size={20} /></div><strong>{Number(summary.total ?? totalCount).toLocaleString("en-US")}</strong><small>عدد الحركات المطابقة للفلاتر الحالية</small></div>
         <div className="stat-card stock-movement-stat stock-in"><div className="stat-top"><span>عدد حركات الإضافة</span><ClipboardList size={20} /></div><strong>{incomingMovementsCount.toLocaleString("en-US")}</strong><small>حركة أضافت كمية للمخزون</small></div>
         <div className="stat-card stock-movement-stat stock-out"><div className="stat-top"><span>عدد حركات الصرف</span><ClipboardList size={20} /></div><strong>{outgoingMovementsCount.toLocaleString("en-US")}</strong><small>حركة صرفت كمية من المخزون</small></div>
       </div>
 
       {formOpen && <FormDialog title={editing ? "تعديل حركة مخزون" : "إضافة حركة مخزون"} onClose={() => setFormOpen(false)} busy={saving}><form className="panel stock-movement-form" onSubmit={saveMovement}>
-        <div className="panel-heading"><div><h2>{editing ? "تعديل حركة مخزون" : "إضافة حركة مخزون"}</h2><p className="muted">سيتم تحديث رصيد المخزن تلقائيًا عند الحفظ.</p></div><button type="button" className="btn-secondary" onClick={() => setFormOpen(false)}>إغلاق</button></div>
+        <div className="panel-heading"><div><h2>{editing ? "تعديل حركة مخزون" : "إضافة حركة مخزون"}</h2><p className="muted">سيتم تحديث رصيد المخزن تلقائيًا عند الحفظ.</p></div><button type="button" className="btn-secondary" disabled={saving} onClick={() => setFormOpen(false)}>إغلاق</button></div>
         {editing && <div className="stock-movement-info">تعديل الحركة يغيّر أثر الكمية فقط. لا يمكن نقلها إلى صنف أو مخزن آخر.</div>}
         <div className="stock-movement-form-grid">
           <label>المخزن<select value={form.warehouseId} disabled={Boolean(editing)} onChange={(e) => { setForm((old) => ({ ...old, warehouseId: e.target.value, productId: "" })); setProductText(""); }}><option value="">اختر المخزن</option>{warehouses.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</select></label>
@@ -225,15 +216,15 @@ export default function StockMovements({ products = [], warehouses = [], onRefre
         </div>
         {error && <div className="stock-movement-error">{error}<button type="button" onClick={loadMovements}>إعادة المحاولة</button></div>}
         <div className="stock-movement-table-wrap"><table className="stock-movement-table"><thead><tr><th>م</th><th>التاريخ والوقت</th><th>نوع الحركة</th><th>الصنف</th><th>المخزن</th><th>الكمية</th><th>ملاحظات</th><th className="stock-movement-actions-col">الإجراءات</th></tr></thead>
-          <tbody>{loading ? <tr><td colSpan="8" className="empty-state">جارٍ تحميل الحركات…</td></tr> : visibleRows.length ? visibleRows.map((row, index) => <tr key={row.id}>
-            <td>{(page - 1) * pageSize + index + 1}</td><td>{formatDate(row.createdAt)}</td>
+          <tbody>{loading && !visibleRows.length ? <tr><td colSpan="8" className="empty-state">جارٍ تحميل الحركات…</td></tr> : visibleRows.length ? visibleRows.map((row, index) => <tr key={row.id}>
+            <td>{index + 1}</td><td>{formatDate(row.createdAt)}</td>
             <td><span className={`movement-badge movement-${movementKind(row).toLowerCase()}`}>{movementKind(row) === "RETURN" ? "مرتجع" : row.type === "IN" ? "إضافة" : row.type === "OUT" ? "صرف" : "تسوية"}</span>{row.invoiceItemId != null && <small className="movement-source">من فاتورة</small>}{movementKind(row) === "RETURN" && <small className="movement-source">من عملية مرتجع</small>}</td>
             <td><strong>{row.productName || products.find((p) => String(p.id) === String(row.productId))?.name || "صنف محذوف"}</strong></td><td>{row.warehouseName || warehouses.find((w) => String(w.id) === String(row.warehouseId))?.name || "مخزن محذوف"}</td>
             <td className={`movement-quantity movement-quantity-${String(row.type).toLowerCase()}`}>{row.type === "IN" ? "+" : row.type === "OUT" ? "−" : "±"}{number(row.quantity).toLocaleString("en-US", { maximumFractionDigits: 20 })}</td><td className="movement-notes">{movementNoteArabic(row.notes) || "—"}</td>
-            <td className="stock-movement-row-actions">{isProtected(row) ? <span className="movement-managed">حركة مرتبطة بالنظام</span> : <><button type="button" title="تعديل الحركة" onClick={() => openEdit(row)}><Pencil size={17} /></button><button type="button" className="movement-delete" title="حذف الحركة" onClick={() => deleteMovement(row)}><Trash2 size={17} /></button></>}</td>
+            <td className="stock-movement-row-actions">{isProtected(row) ? <span className="movement-managed">حركة مرتبطة بالنظام</span> : <><button type="button" title="تعديل الحركة" onClick={() => openEdit(row)}><Pencil size={17} /></button><button type="button" className="movement-delete" title={deletingId === row.id ? "جارٍ حذف الحركة..." : "حذف الحركة"} disabled={deletingId === row.id} onClick={() => deleteMovement(row)}><Trash2 size={17} /></button></>}</td>
           </tr>) : <tr><td colSpan="8" className="empty-state">لا توجد حركات مطابقة للفلاتر.</td></tr>}</tbody>
         </table></div>
-        <div className="stock-movement-footer"><span>عرض {filtered.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, filtered.length)} من {filtered.length} حركة</span><div><button type="button" disabled={page <= 1} onClick={() => setPage((v) => v - 1)}>السابق</button><strong>{page} / {pageCount}</strong><button type="button" disabled={page >= pageCount} onClick={() => setPage((v) => v + 1)}>التالي</button></div></div>
+        <InfiniteLoadMore hasMore={hasMore} onLoadMore={loadMore} loadedCount={visibleRows.length} totalCount={totalCount} />
       </section>
     </div>
   );

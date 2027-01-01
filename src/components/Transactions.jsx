@@ -58,6 +58,7 @@ export default function Transactions({
   const [imageName, setImageName] = useState("");
   const [imageFile, setImageFile] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
   const [editingTransaction, setEditingTransaction] = useState(null);
   const [dateTouched, setDateTouched] = useState(false);
   const [saveError, setSaveError] = useState("");
@@ -70,6 +71,7 @@ export default function Transactions({
   const [pageLoading, setPageLoading] = useState(false);
   const [pageError, setPageError] = useState("");
   const [listVersion, setListVersion] = useState(0);
+  const [summary, setSummary] = useState({ count: 0, received: 0, spent: 0, net: 0 });
   const pageLoadingRef = useRef(false);
   const fileRef = useRef(null);
 
@@ -94,8 +96,13 @@ export default function Transactions({
       setPageLoading(true);
       setPageError("");
       try {
-        const result = await api.transactions.page({ ...pageFilters, page: 0 });
+        const { size: _size, ...summaryFilters } = pageFilters;
+        const [result, summaryResult] = await Promise.all([
+          api.transactions.page({ ...pageFilters, page: 0 }),
+          api.transactions.summary(summaryFilters).catch(() => null),
+        ]);
         if (!active) return;
+        if (summaryResult) setSummary(summaryResult);
         setPageRows((result.content || []).map(toTransactionView));
         setPageIndex(0);
         setTotalRows(Number(result.totalElements || 0));
@@ -206,11 +213,14 @@ export default function Transactions({
 
   const removeTransaction = async (transaction) => {
     if (!window.confirm(`حذف المعاملة رقم ${transaction.id}؟`)) return;
+    setDeletingId(transaction.id);
     try {
       await onDelete(transaction.id);
       setListVersion((version) => version + 1);
     } catch (error) {
       alert(error.message || "تعذر حذف المعاملة");
+    } finally {
+      setDeletingId(null);
     }
   };
   const chooseImage = (event) => {
@@ -237,23 +247,10 @@ export default function Transactions({
     setImageFile(null);
   };
 
-  const totalReceived = filtered
-    .filter((transaction) => transaction.cashDirection === "IN")
-    .reduce(
-      (sum, transaction) =>
-        sum + Number(transaction.amount || 0),
-      0,
-    );
-
-  const totalPaid = filtered
-    .filter((transaction) => transaction.cashDirection === "OUT")
-    .reduce(
-      (sum, transaction) =>
-        sum + Number(transaction.amount || 0),
-      0,
-    );
-
-  const net = totalReceived - totalPaid;
+  // الإجماليات على كل المعاملات المطابقة للفلاتر من الخادم، لا المحمّلة فقط.
+  const totalReceived = Number(summary.received || 0);
+  const totalPaid = Number(summary.spent || 0);
+  const net = Number(summary.net ?? (totalReceived - totalPaid));
 
   return (
     <div className="page-stack transactions-page" dir="rtl">
@@ -474,6 +471,7 @@ export default function Transactions({
             <Button
               type="button"
               className="btn-secondary"
+              disabled={saving}
               onClick={() => {
                 setShowForm(false);
                 setEditingTransaction(null);
@@ -610,7 +608,7 @@ export default function Transactions({
                   <TableCell>
                     <div className="row-actions">
                       <Button type="button" className="small-icon" title="تعديل المعاملة" onClick={() => startEdit(transaction)}><Pencil size={16} /></Button>
-                      <Button type="button" className="small-icon danger-icon" title="حذف المعاملة" onClick={() => removeTransaction(transaction)}><Trash2 size={16} /></Button>
+                      <Button type="button" className="small-icon danger-icon" title={deletingId === transaction.id ? "جارٍ حذف المعاملة..." : "حذف المعاملة"} disabled={deletingId === transaction.id} onClick={() => removeTransaction(transaction)}><Trash2 size={16} /></Button>
                       <Button type="button" className="small-icon" title="طباعة المعاملة" onClick={() => printTransaction(transaction)}><Printer size={16} /></Button>
                     </div>
                   </TableCell>
@@ -637,7 +635,7 @@ export default function Transactions({
           <div className="transactions-summary-item">
             <span>
               <ArrowDownLeft size={17} />
-              إجمالي الاستلام في المعاملات المحمّلة
+              إجمالي الاستلام في المعاملات المطابقة للفلاتر
             </span>
             <strong>{money(totalReceived)}</strong>
           </div>
@@ -645,7 +643,7 @@ export default function Transactions({
           <div className="transactions-summary-item">
             <span>
               <ArrowUpRight size={17} />
-              إجمالي الصرف في المعاملات المحمّلة
+              إجمالي الصرف في المعاملات المطابقة للفلاتر
             </span>
             <strong>{money(totalPaid)}</strong>
           </div>
@@ -653,7 +651,7 @@ export default function Transactions({
           <div className="transactions-summary-item transactions-net">
             <span>
               <Wallet size={17} />
-              صافي النقدية للمعاملات المحمّلة
+              صافي النقدية للمعاملات المطابقة للفلاتر
             </span>
             <strong>{money(net)}</strong>
           </div>

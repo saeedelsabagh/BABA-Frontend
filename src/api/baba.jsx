@@ -1,5 +1,5 @@
 import { clearSession } from "./authSession.js";
-import { beginButtonRequest } from "../buttonActionGuard.js";
+import { beginButtonRequest } from "../buttonActionGuard.jsx";
 const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
 const API_BASE_URL = (configuredApiUrl || (import.meta.env.DEV ? "http://localhost:8081" : ""))
   .replace(/\/+$/, "")
@@ -79,18 +79,106 @@ async function ensureCsrf(force = false) {
   }).finally(() => { csrfPending = null; });
  return csrfPending;
 }
-async function request(path, options = {}) {
+// --- Idempotency for mutating requests -------------------------------------
+// Every POST/PUT/PATCH/DELETE (except auth login/register/logout, backup
+// endpoints and file downloads) carries an Idempotency-Key (UUID) so the
+// backend can recognise a retried operation and apply it only once.
+// The same logical operation (same method + path + body) while still in
+// flight is not sent twice: callers share the same promise. After a
+// failure the key is retained, so pressing save again retries with the
+// SAME key; after a success the key is released, so deliberately creating
+// an identical record later is a new operation with a fresh key.
+const inFlightMutations = new Map(); // fingerprint -> { key, promise }
+const retainedMutationKeys = new Map(); // fingerprint -> key (failed, retryable)
+const MAX_RETAINED_KEYS = 100;
+
+const newIdempotencyKey = () => {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  // Fallback for non-secure contexts where randomUUID is unavailable.
+  const bytes = new Uint8Array(16);
+  if (globalThis.crypto?.getRandomValues) globalThis.crypto.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+};
+
+const bodyFingerprint = (options) => {
+  const { body } = options;
+  if (body == null) return "";
+  if (typeof body === "string") return body;
+  // FormData bodies (receipt upload) cannot be read back synchronously;
+  // upload() passes an explicit fingerprint of the payload + file instead.
+  if (options.idempotencyFingerprint) return options.idempotencyFingerprint;
+  if (typeof FormData !== "undefined" && body instanceof FormData) {
+    return [...body.entries()].map(([name, value]) => (typeof value === "string"
+      ? `${name}=${value}`
+      : `${name}=file:${value.name || ""}:${value.size}:${value.type}:${value.lastModified || ""}`)).join("&");
+  }
+  return String(body);
+};
+
+const isIdempotencyExempt = (path) => {
+  const pathname = String(path).split("?")[0];
+  return ["/api/auth/login", "/api/auth/register", "/api/auth/logout"].includes(pathname)
+    || pathname.startsWith("/api/admin/backups")
+    || pathname.endsWith("/download");
+};
+
+function request(path, options = {}) {
+ const method = (options.method || "GET").toUpperCase();
+ const mutating = ["POST", "PUT", "PATCH", "DELETE"].includes(method);
+ if (!mutating || isIdempotencyExempt(path)) return performRequest(path, options, null);
+
+ const fingerprint = `${method} ${path} ${bodyFingerprint(options)}`;
+ const inFlight = inFlightMutations.get(fingerprint);
+ if (inFlight) {
+   // Same logical operation already running: share its promise instead of
+   // sending a second request. Still hold the clicked button disabled
+   // until that shared request settles.
+   const finishButtonRequest = beginButtonRequest();
+   inFlight.promise.then(() => finishButtonRequest(), () => finishButtonRequest());
+   return inFlight.promise;
+ }
+
+ const providedKey = new Headers(options.headers).get("Idempotency-Key");
+ const key = providedKey || retainedMutationKeys.get(fingerprint) || newIdempotencyKey();
+ const promise = performRequest(path, options, key);
+ inFlightMutations.set(fingerprint, { key, promise });
+ promise.then(
+   () => {
+     if (inFlightMutations.get(fingerprint)?.promise === promise) inFlightMutations.delete(fingerprint);
+     retainedMutationKeys.delete(fingerprint);
+   },
+   () => {
+     if (inFlightMutations.get(fingerprint)?.promise === promise) inFlightMutations.delete(fingerprint);
+     retainedMutationKeys.delete(fingerprint);
+     retainedMutationKeys.set(fingerprint, key);
+     while (retainedMutationKeys.size > MAX_RETAINED_KEYS) {
+       retainedMutationKeys.delete(retainedMutationKeys.keys().next().value);
+     }
+   },
+ );
+ return promise;
+}
+
+async function performRequest(path, options = {}, idempotencyKey = null) {
  const finishButtonRequest = beginButtonRequest();
  try {
  const method = (options.method || "GET").toUpperCase();
  const unsafe = !["GET", "HEAD", "OPTIONS"].includes(method);
  const authRequest = ["/api/auth/login", "/api/auth/register"].includes(path);
+ const { idempotencyFingerprint: _fingerprint, ...fetchOptions } = options;
  const headers = new Headers(options.headers);
  headers.set("X-BABA-Session", "cookie");
+ // Set once on the shared headers object, so the CSRF retry below reuses
+ // the exact same Idempotency-Key as the first attempt.
+ if (idempotencyKey) headers.set("Idempotency-Key", idempotencyKey);
  if (unsafe) headers.set("X-CSRF-TOKEN", await ensureCsrf(authRequest));
  let response;
  try {
-  const send = () => fetch(API_BASE_URL + path, { cache: "no-store", ...options, method, credentials: "include", headers });
+  const send = () => fetch(API_BASE_URL + path, { cache: "no-store", ...fetchOptions, method, credentials: "include", headers });
   response = await send();
   if (unsafe && response.status === 403) {
    const denied = await response.clone().json().catch(() => ({}));
@@ -148,6 +236,7 @@ export const api = {
     restore: (id) => request(`/api/customers/${id}/restore`, { method: "POST" }),
   },
   products: {
+    page: (params) => request(`/api/products/page${query(params)}`),
     invoiceOptions: (params, options = {}) => request(`/api/products/invoice-options${query(params)}`, options),
     list: () => request("/api/products"),
     create: (data) => request("/api/products", json("POST", data)),
@@ -162,7 +251,10 @@ export const api = {
     update: (id, data) => request(`/api/warehouses/${id}`, json("PUT", data)),
     remove: (id) => request(`/api/warehouses/${id}`, { method: "DELETE" }),
     stocks: (id) => request(`/api/warehouses/${id}/items`),
+    itemsPage: (id, params) => request(`/api/warehouses/${id}/items/page${query(params)}`),
+    itemsSummary: (id, params) => request(`/api/warehouses/${id}/items/summary${query(params)}`),
     lowStockItems: () => request("/api/warehouse-stocks/low-stock"),
+    lowStockPage: (params) => request(`/api/warehouse-stocks/low-stock/page${query(params)}`),
     lowStockCount: () => request("/api/warehouse-stocks/low-stock/count"),
     updateLowStockThreshold: (id, data) => request(`/api/warehouse-stocks/${id}/low-stock-threshold`, json("PUT", data)),
     addStock: (id, data) => request(`/api/warehouses/${id}/items`, json("POST", data)),
@@ -180,6 +272,8 @@ export const api = {
     remove: (id) => request(`/api/product-prices/${id}`, { method: "DELETE" }),
   },
   customerPrices: {
+    page: (params) => request(`/api/customer-prices/page${query(params)}`),
+    productRowsPage: (params) => request(`/api/customer-prices/product-rows/page${query(params)}`),
     list: () => request("/api/customer-prices"),
     listForCustomer: (id) => request(`/api/customer-prices/customer/${id}`),
     create: (data) => request("/api/customer-prices", json("POST", data)),
@@ -189,6 +283,7 @@ export const api = {
   invoices: {
     list: () => request("/api/invoices"),
     page: (params) => request(`/api/invoices/page${query(params)}`),
+    summaryTotal: (params) => request(`/api/invoices/summary-total${query(params)}`),
     paymentSummary: () => request("/api/invoices/payment-summary"),
     forCustomer: (id) => request(`/api/customers/${id}/invoices`),
     customerSummary: (id) => request(`/api/customers/${id}/invoices/summary`),
@@ -206,6 +301,7 @@ export const api = {
   transactions: {
     list: () => request("/api/transactions"),
     page: (params) => request(`/api/transactions/page${query(params)}`),
+    summary: (params) => request(`/api/transactions/summary${query(params)}`),
     forCustomer: (id, params) => request(`/api/customers/${id}/transactions${query(params)}`),
     summaryForCustomer: (id, params) => request(`/api/customers/${id}/transactions/summary${query(params)}`),
     create: (data, receipt, customerId) => upload(customerId ? `/api/customers/${customerId}/transactions` : "/api/transactions", data, receipt),
@@ -220,6 +316,8 @@ export const api = {
     remove: (id) => request(`/api/receipts/${id}`, { method: "DELETE" }),
   },
   externalManufacturing: {
+    page: (params) => request(`/api/external-manufacturing/page${query(params)}`),
+    factories: () => request("/api/external-manufacturing/factories"),
     list: () => request("/api/external-manufacturing"),
     get: (id) => request("/api/external-manufacturing/" + id),
     create: (data) => request("/api/external-manufacturing", json("POST", data)),
@@ -228,6 +326,8 @@ export const api = {
     remove: (id) => request("/api/external-manufacturing/" + id, { method: "DELETE" }),
   },
   returnsWaste: {
+    page: (params) => request(`/api/returns-waste/page${query(params)}`),
+    summary: (params) => request(`/api/returns-waste/summary${query(params)}`),
     list: () => request("/api/returns-waste"),
     saleItems: (params) => request(`/api/returns-waste/sale-items${query(params)}`),
     create: (data) => request("/api/returns-waste", json("POST", data)),
@@ -235,6 +335,8 @@ export const api = {
     remove: (id) => request(`/api/returns-waste/${id}`, { method: "DELETE" }),
   },
   movements: {
+    page: (params) => request(`/api/inventory-movements/page${query(params)}`),
+    summary: (params) => request(`/api/inventory-movements/summary${query(params)}`),
     list: () => request("/api/inventory-movements"),
     forWarehouse: (id) => request(`/api/inventory-movements/warehouse/${id}`),
     forProduct: (id) => request(`/api/inventory-movements/product/${id}`),
@@ -242,13 +344,20 @@ export const api = {
     update: (id, data) => request(`/api/inventory-movements/${id}`, json("PUT", data)),
     remove: (id) => request(`/api/inventory-movements/${id}`, { method: "DELETE" }),
   },
+  admin: {
+    usersPage: (params) => request(`/api/admin/users/page${query(params)}`),
+    registrationCodesPage: (params) => request(`/api/admin/registration-codes/page${query(params)}`),
+  },
 };
 
 function upload(path, data, receipt, method = "POST") {
   const body = new FormData();
   body.append("transaction", new Blob([JSON.stringify(data)], { type: "application/json" }));
   if (receipt) body.append("receipt", receipt);
-  return request(path, { method, body });
+  // The FormData itself is not readable for fingerprinting, so describe
+  // the logical operation explicitly: payload JSON + receipt identity.
+  const idempotencyFingerprint = `${JSON.stringify(data)}|receipt:${receipt ? `${receipt.name || ""}:${receipt.size}:${receipt.type}:${receipt.lastModified || ""}` : ""}`;
+  return request(path, { method, body, idempotencyFingerprint });
 }
 
 export const API_BASE_URL_VALUE = API_BASE_URL;

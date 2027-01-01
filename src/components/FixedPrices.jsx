@@ -2,8 +2,9 @@ import FormDialog from "./FormDialog.jsx";
 ﻿import { MuiInput, MuiSelect } from "./MuiControls.jsx";
 import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { api } from "../api/baba.jsx";
+import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
 import {
   Plus,
   Search,
@@ -31,6 +32,9 @@ export default function FixedPrices({
   const [draftPrices, setDraftPrices] = useState({});
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [savingProductId, setSavingProductId] = useState(null);
+  const [removingPriceId, setRemovingPriceId] = useState(null);
 
   const [form, setForm] = useState({
     customer: selectedCustomer?.name || customers.find((customer) => customer.category === "BIG_WHOLESALE" && customer.hasFixedPrices)?.name || "",
@@ -40,20 +44,54 @@ export default function FixedPrices({
 
   const activeCustomer = selectedCustomer?.name;
   const bigCustomers = customers.filter((customer) => customer.category === "BIG_WHOLESALE");
-  const eligibleCustomerNames = new Set(bigCustomers.map((customer) => customer.name));
-  const selectedCustomerPrices = prices.filter((price) => price.customerId === selectedCustomer?.id);
-  const warehouseProductIds = new Set(warehouses.flatMap((warehouse) => warehouse.stockItems || []).map((stock) => stock.productId));
-  const productRows = products.filter((product) =>
-    (!warehouseProductIds.size || warehouseProductIds.has(product.id))
-      && `${product.id} ${product.name}`.toLowerCase().includes(productSearch.toLowerCase()),
+  const eligibleCustomerNames = useMemo(
+    () => new Set(bigCustomers.map((customer) => customer.name)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [customers],
   );
+  const selectedCustomerPrices = prices.filter((price) => price.customerId === selectedCustomer?.id);
+
+  // وضع العميل المختار: صفوف الأصناف مع سعر العميل من الخادم.
+  const fetchProductRows = useCallback((page, size) => !selectedCustomer
+    ? Promise.resolve({ content: [], totalElements: 0, hasNext: false })
+    : api.customerPrices.productRowsPage({ page, size, customerId: selectedCustomer.id, keyword: productSearch.trim() }),
+  [selectedCustomer, productSearch]);
+  const { items: productRowItems, totalCount: productRowsTotal, hasMore: productRowsHasMore,
+    loading: productRowsLoading, error: productRowsError, loadMore: loadMoreProductRows, reload: reloadProductRows } =
+    useBackendInfiniteList(fetchProductRows, `${selectedCustomer?.id || ""}|${productSearch}`);
+  const productRows = useMemo(() => productRowItems.map((row) => {
+    const productId = row.productId ?? row.id;
+    const product = products.find((item) => String(item.id) === String(productId)) || {};
+    return {
+      ...product,
+      id: productId,
+      name: row.productName || row.name || product.name || "",
+      wholesalePrice: row.wholesalePrice ?? product.wholesalePrice,
+      retailPrice: row.retailPrice ?? product.retailPrice,
+      customerPrice: row.customerPrice ?? null,
+      customerPriceId: row.customerPriceId ?? row.priceId ?? null,
+    };
+  }), [productRowItems, products]);
+
+  // وضع كل الأسعار من الخادم.
+  const fetchAllPrices = useCallback((page, size) => selectedCustomer
+    ? Promise.resolve({ content: [], totalElements: 0, hasNext: false })
+    : api.customerPrices.page({ page, size, keyword: search.trim() }),
+  [selectedCustomer, search]);
+  const { items: allPriceItems, totalCount: allPricesTotal, hasMore: allPricesHasMore,
+    loading: allPricesLoading, error: allPricesError, loadMore: loadMoreAllPrices, reload: reloadAllPrices } =
+    useBackendInfiniteList(fetchAllPrices, `${selectedCustomer?.id || "all"}|${search}`);
 
   const saveProductPrice = async (product) => {
     if (!selectedCustomer) return;
-    const existing = selectedCustomerPrices.find((price) => price.productId === product.id);
-    const value = draftPrices[product.id] ?? (existing ? String(existing.price) : "");
+    const existing = product.customerPriceId
+      ? { id: product.customerPriceId, price: product.customerPrice }
+      : selectedCustomerPrices.find((price) => price.productId === product.id);
+    const value = draftPrices[product.id]
+      ?? (product.customerPrice != null ? String(product.customerPrice) : existing ? String(existing.price) : "");
     const numericPrice = value === "" ? null : Number(value);
     const payload = { customerId: selectedCustomer.id, productId: product.id, price: numericPrice };
+    setSavingProductId(product.id);
     try {
       const saved = existing
         ? await api.customerPrices.update(existing.id, payload)
@@ -64,23 +102,19 @@ export default function FixedPrices({
         : [...previous, row]);
       setDraftPrices((previous) => ({ ...previous, [product.id]: value }));
       await onRefresh?.();
+      await reloadProductRows();
     } catch (error) {
       alert(error.message || "تعذر حفظ سعر الصنف للعميل");
+    } finally {
+      setSavingProductId(null);
     }
   };
 
   const filtered = useMemo(
-    () =>
-      prices.filter(
-        (price) =>
-          eligibleCustomerNames.has(price.customer) &&
-          (!activeCustomer ||
-            price.customer === activeCustomer) &&
-          `${price.product}`
-            .toLowerCase()
-            .includes(search.toLowerCase()),
-      ),
-    [prices, search, activeCustomer, eligibleCustomerNames],
+    () => allPriceItems
+      .map((price) => ({ ...price, customer: price.customerName || price.customer, product: price.productName || price.product }))
+      .filter((price) => eligibleCustomerNames.has(price.customer)),
+    [allPriceItems, eligibleCustomerNames],
   );
 
   const startEdit = (price) => {
@@ -102,6 +136,7 @@ export default function FixedPrices({
     const numericPrice = form.price === "" ? null : Number(form.price);
     if (!customer || !product) return;
     const payload = { customerId: customer.id, productId: product.id, price: numericPrice };
+    setSaving(true);
     try {
       const saved = editing
         ? await api.customerPrices.update(editing.id, payload)
@@ -111,22 +146,32 @@ export default function FixedPrices({
         ? previous.map((item) => item.id === row.id ? row : item)
         : [...previous, row]);
       await onRefresh?.();
+      await reloadAllPrices();
       setShowForm(false);
       setEditing(null);
       setForm({ customer: activeCustomer || bigCustomers[0]?.name || "", product: products[0]?.name || "", price: "" });
     } catch (error) {
       alert(error.message || "تعذر حفظ السعر. حاول مرة أخرى.");
+    } finally {
+      setSaving(false);
     }
   };
 
   const remove = async (price) => {
     if (!window.confirm(`حذف السعر المخصص للصنف ${price.product}؟`)) return;
+    setRemovingPriceId(price.id);
     try {
       await api.customerPrices.remove(price.id);
       setPrices((previous) => previous.filter((item) => item.id !== price.id));
+      if (price.productId != null) {
+        setDraftPrices((previous) => ({ ...previous, [price.productId]: "" }));
+      }
       await onRefresh?.();
+      await Promise.all([reloadAllPrices(), reloadProductRows()]);
     } catch (error) {
       alert(error.message || "تعذر حذف السعر. حاول مرة أخرى.");
+    } finally {
+      setRemovingPriceId(null);
     }
   };
   const openForm = () => {
@@ -184,7 +229,7 @@ export default function FixedPrices({
       </div>
 
       {showForm && !selectedCustomer && (
-        <FormDialog title={editing ? "تعديل السعر الثابت" : "إضافة سعر ثابت"} onClose={closeForm}><form
+        <FormDialog title={editing ? "تعديل السعر الثابت" : "إضافة سعر ثابت"} onClose={closeForm} busy={saving}><form
           className="panel form-grid fixed-prices-form"
           onSubmit={save}
         >
@@ -257,13 +302,14 @@ export default function FixedPrices({
           </label>
 
           <div className="form-actions fixed-prices-form-actions">
-            <Button type="submit" className="btn-primary">
-              {editing ? "حفظ التعديلات" : "حفظ السعر"}
+            <Button type="submit" className="btn-primary" disabled={saving}>
+              {saving ? "جارٍ الحفظ..." : editing ? "حفظ التعديلات" : "حفظ السعر"}
             </Button>
 
             <Button
               type="button"
               className="btn-secondary"
+              disabled={saving}
               onClick={closeForm}
             >
               إلغاء
@@ -298,8 +344,11 @@ export default function FixedPrices({
               </TableHead>
               <TableBody>
                 {productRows.map((product, index) => {
-                  const existing = selectedCustomerPrices.find((price) => price.productId === product.id);
-                  const value = draftPrices[product.id] ?? (existing ? String(existing.price) : "");
+                  const existing = product.customerPriceId
+                    ? { id: product.customerPriceId, productId: product.id, product: product.name }
+                    : selectedCustomerPrices.find((price) => price.productId === product.id);
+                  const value = draftPrices[product.id]
+                    ?? (product.customerPrice != null ? String(product.customerPrice) : existing ? String(existing.price ?? "") : "");
                   return (
                     <TableRow key={product.id}>
                       <TableCell>{index + 1}</TableCell>
@@ -311,11 +360,11 @@ export default function FixedPrices({
                       </TableCell>
                       <TableCell>
                         <div className="row-actions">
-                          <Button type="button" className="btn-primary" onClick={() => saveProductPrice(product)}>
-                            {existing ? "تحديث السعر" : "حفظ السعر"}
+                          <Button type="button" className="btn-primary" disabled={savingProductId === product.id || removingPriceId === existing?.id} onClick={() => saveProductPrice(product)}>
+                            {savingProductId === product.id ? "جارٍ الحفظ..." : existing ? "تحديث السعر" : "حفظ السعر"}
                           </Button>
                           {existing && (
-                            <Button type="button" className="small-icon danger-icon" title="حذف السعر الثابت" onClick={() => remove(existing)}>
+                            <Button type="button" className="small-icon danger-icon" title={removingPriceId === existing.id ? "جارٍ حذف السعر..." : "حذف السعر الثابت"} disabled={removingPriceId === existing.id || savingProductId === product.id} onClick={() => remove(existing)}>
                               <Trash2 size={17} />
                             </Button>
                           )}
@@ -324,9 +373,10 @@ export default function FixedPrices({
                     </TableRow>
                   );
                 })}
-                {!productRows.length && <TableRow><TableCell colSpan={6} className="empty-state">لا توجد أصناف مطابقة للبحث.</TableCell></TableRow>}
+                {!productRows.length && <TableRow><TableCell colSpan={6} className="empty-state">{productRowsError || (productRowsLoading ? "جارٍ تحميل الأصناف..." : "لا توجد أصناف مطابقة للبحث.")}</TableCell></TableRow>}
               </TableBody>
             </Table>
+            <InfiniteLoadMore hasMore={productRowsHasMore} onLoadMore={loadMoreProductRows} loadedCount={productRows.length} totalCount={productRowsTotal} />
           </div>
         </section>
       )}
@@ -345,7 +395,7 @@ export default function FixedPrices({
           </div>
 
           <span className="muted fixed-prices-count">
-            {filtered.length} سعر مخصص
+            {allPricesTotal} سعر مخصص
           </span>
         </div>
 
@@ -402,8 +452,9 @@ export default function FixedPrices({
                       <Button
                         type="button"
                         className="small-icon danger-icon"
-                        title="حذف السعر"
+                        title={removingPriceId === price.id ? "جارٍ حذف السعر..." : "حذف السعر"}
                         aria-label="حذف السعر"
+                        disabled={removingPriceId === price.id}
                         onClick={() => remove(price)}
                       >
                         <Trash2 size={19} />
@@ -417,18 +468,19 @@ export default function FixedPrices({
                 </TableRow>
               ))}
 
-              {!filtered.length && (
+              {!filtered.length && !allPricesLoading && (
                 <TableRow>
                   <TableCell
                     colSpan={activeCustomer ? 5 : 6}
                     className="empty-state"
                   >
-                    لا توجد أسعار مخصصة لهذا العميل حتى الآن.
+                    {allPricesError || "لا توجد أسعار مخصصة لهذا العميل حتى الآن."}
                   </TableCell>
                 </TableRow>
               )}
             </TableBody>
           </Table>
+          <InfiniteLoadMore hasMore={allPricesHasMore} onLoadMore={loadMoreAllPrices} loadedCount={filtered.length} totalCount={allPricesTotal} />
         </div>
       </section>}
     </div>

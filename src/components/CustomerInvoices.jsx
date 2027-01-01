@@ -37,6 +37,8 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
   const [search, setSearch] = useState("");
   const [expandedInvoice, setExpandedInvoice] = useState(null);
   const [openingInvoice, setOpeningInvoice] = useState(false);
+  const [deletingInvoiceId, setDeletingInvoiceId] = useState(null);
+  const [deletingItemKey, setDeletingItemKey] = useState(null);
   const [ledgerRows, setLedgerRows] = useState([]);
   const [ledgerError, setLedgerError] = useState("");
   const [ledgerLoading, setLedgerLoading] = useState(false);
@@ -103,6 +105,7 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
     }
     if (!window.confirm("حذف الصنف من الفاتورة؟")) return;
     const item = invoice.items[itemIndex];
+    setDeletingItemKey(`${invoice.id}:${item.id}`);
     try {
       await api.invoices.deleteItem(invoice.id, item.id);
       await onRefresh?.();
@@ -110,11 +113,14 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
       setExpandedInvoice(toInvoiceView(await api.invoices.get(invoice.id)));
     } catch (error) {
       alert(error.message || "تعذر حذف صنف الفاتورة. حاول مرة أخرى.");
+    } finally {
+      setDeletingItemKey(null);
     }
   };
 
   const removeInvoice = async (invoice) => {
     if (!window.confirm(`حذف الفاتورة ${invoice.invoiceNumber || invoice.reference || invoice.id} نهائيًا مع معاملاتها وإرجاع الكمية للمخزن؟`)) return;
+    setDeletingInvoiceId(invoice.id);
     try {
       await api.invoices.remove(invoice.id);
       await onRefresh?.();
@@ -122,6 +128,8 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
       setExpandedInvoice(null);
     } catch (error) {
       alert(error.message || "تعذر إلغاء الفاتورة. حاول مرة أخرى.");
+    } finally {
+      setDeletingInvoiceId(null);
     }
   };
 
@@ -236,8 +244,9 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
                           {invoiceEntry && <Button
                             type="button"
                             className="btn-secondary customer-invoice-delete"
-                            title="حذف الفاتورة"
+                            title={deletingInvoiceId === entry.id ? "جارٍ حذف الفاتورة..." : "حذف الفاتورة"}
                             aria-label="حذف الفاتورة"
+                            disabled={deletingInvoiceId === entry.id}
                             onClick={(e) => {
                               e.stopPropagation();
                               removeInvoice({ id: entry.id, invoiceNumber: entry.reference });
@@ -323,9 +332,9 @@ export default function CustomerInvoices({ customer, onBack, onRefresh, onEditIn
                                               <Button
                                                 type="button"
                                                 className="btn-secondary customer-invoice-delete"
-                                                title="حذف الصنف"
+                                                title={deletingItemKey === `${invoice.id}:${item.id}` || deletingInvoiceId === invoice.id ? "جارٍ الحذف..." : "حذف الصنف"}
                                                 aria-label="حذف الصنف"
-                                                disabled={!editable}
+                                                disabled={!editable || deletingItemKey === `${invoice.id}:${item.id}` || deletingInvoiceId === invoice.id}
                                                 onClick={() =>
                                                   removeItem(invoice, itemIndex)
                                                 }

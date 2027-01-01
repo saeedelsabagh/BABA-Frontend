@@ -1,8 +1,9 @@
 import FormDialog from "./FormDialog.jsx";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { api } from "../api/baba.jsx";
 import { overStockMessage } from "../stockCheck.jsx";
 import NoteField from "./NoteField.jsx";
+import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
 
 const blankMaterial = () => ({ productId: "", warehouseId: "", quantity: 1, notes: "" });
 const blankProduct = () => ({ productId: "", warehouseId: "", receivedQuantity: 1, notes: "" });
@@ -35,7 +36,7 @@ function printTable(rows = [], key, label) {
 }
 
 export default function ExternalManufacturing({ products = [], warehouses = [], onRefresh }) {
-  const [orders, setOrders] = useState([]);
+  const [factories, setFactories] = useState([]);
   const [view, setView] = useState("list");
   const [selected, setSelected] = useState(null);
   const [form, setForm] = useState(blankOrder());
@@ -45,18 +46,36 @@ export default function ExternalManufacturing({ products = [], warehouses = [], 
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [busy, setBusy] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
 
-  const reload = async () => setOrders(await api.externalManufacturing.list());
-  useEffect(() => { reload().catch(e => alert(e.message)); }, []);
-  const filtered = useMemo(() => orders.filter(o =>
-    (!search || `${o.orderNumber} ${o.manufacturer}`.toLowerCase().includes(search.toLowerCase())) &&
-    (!factoryFilter || o.manufacturer === factoryFilter) && (!statusFilter || o.status === statusFilter) &&
-    (!fromDate || o.orderDate >= fromDate) && (!toDate || o.orderDate <= toDate)
-  ), [orders, search, factoryFilter, statusFilter, fromDate, toDate]);
+  const filterParams = {
+    keyword: search.trim(),
+    factory: factoryFilter || undefined,
+    status: statusFilter || undefined,
+    fromDate: fromDate || undefined,
+    toDate: toDate || undefined,
+  };
+  const fetchPage = useCallback((page, size) => api.externalManufacturing.page({ ...filterParams, page, size }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [search, factoryFilter, statusFilter, fromDate, toDate]);
+  const { items: filtered, totalCount, hasMore, loading: pageLoading, error: pageError, loadMore, reload: reloadPage } =
+    useBackendInfiniteList(fetchPage, JSON.stringify(filterParams));
+  const loadFactories = useCallback(async () => {
+    try {
+      const rows = await api.externalManufacturing.factories();
+      setFactories((rows || []).map((row) => typeof row === "string" ? row : row?.name ?? row?.manufacturer).filter(Boolean));
+    } catch { /* dropdown keeps last values */ }
+  }, []);
+  useEffect(() => { loadFactories(); }, [loadFactories]);
+  const reload = useCallback(async () => { await Promise.all([reloadPage(), loadFactories()]); },
+    [reloadPage, loadFactories]);
 
   const openNew = () => { setForm(blankOrder()); setSelected(null); setView("form"); };
-  const openEdit = (o) => { setSelected(o); setForm({ ...o, materials: o.materials.map(x => ({ ...x })), products: o.products.map(x => ({ ...x })), returns: o.returns.map(x => ({ ...x })) }); setView("form"); };
-  const showOrder = (o) => { setSelected(o); setView("detail"); };
+  const fullOrder = async (o) => (o.materials && o.products && o.returns)
+    ? o : api.externalManufacturing.get(o.id).catch(() => o);
+  const openEdit = async (o) => { const full = await fullOrder(o); setSelected(full); setForm({ ...full, materials: (full.materials || []).map(x => ({ ...x })), products: (full.products || []).map(x => ({ ...x })), returns: (full.returns || []).map(x => ({ ...x })) }); setView("form"); };
+  const showOrder = async (o) => { setSelected(await fullOrder(o)); setView("detail"); };
+  const printFullOrder = async (o) => printOrder(await fullOrder(o));
   const updateField = (key, value) => setForm(current => ({ ...current, [key]: value }));
   const updateLine = (section, index, key, value) => setForm(current => ({ ...current, [section]: current[section].map((row, i) => i === index ? { ...row, [key]: value } : row) }));
   const removeLine = (section, index) => setForm(current => ({ ...current, [section]: current[section].filter((_, i) => i !== index) }));
@@ -95,8 +114,10 @@ export default function ExternalManufacturing({ products = [], warehouses = [], 
   };
   const deleteOrder = async (o) => {
     if (!window.confirm(`حذف أمر التصنيع ${o.orderNumber} وعكس تأثيره على المخزون؟`)) return;
+    setActionBusy(true);
     try { await api.externalManufacturing.remove(o.id); setView("list"); setSelected(null); await reload(); await onRefresh?.(); }
     catch (e) { alert(e.message || "تعذر الحذف؛ قد تكون المنتجات المستلمة قد صُرفت من المخزن"); }
+    finally { setActionBusy(false); }
   };
   const removeDetailLine = async (order, section, rowId) => {
     if (!window.confirm("حذف هذا الصف وتحديث حركة المخزون المرتبطة به؟")) return;
@@ -108,15 +129,19 @@ export default function ExternalManufacturing({ products = [], warehouses = [], 
         ? order.returns.filter(row => !order.materials.find(m => m.id === rowId && m.productId === row.productId))
         : order.returns,
     };
+    setActionBusy(true);
     try {
       const saved = await api.externalManufacturing.update(order.id, payload);
       await reload(); await onRefresh?.(); setSelected(saved);
     } catch (e) { alert(e.message || "تعذر حذف الصف أو عكس حركته من المخزن"); }
+    finally { setActionBusy(false); }
   };  const changeStatus = async (o, status) => {
+    setActionBusy(true);
     try { await api.externalManufacturing.updateStatus(o.id, status); await reload(); await onRefresh?.(); const fresh = await api.externalManufacturing.get(o.id); setSelected(fresh); }
     catch (e) { alert(e.message || "تعذر تحديث الحالة"); }
+    finally { setActionBusy(false); }
   };
-  const freshSelected = selected && (orders.find(o => o.id === selected.id) || selected);
+  const freshSelected = selected && ((selected.materials ? selected : filtered.find(o => o.id === selected.id)) || selected);
   const input = (value, onChange, props = {}) => <input style={field} value={value ?? ""} onChange={e => onChange(e.target.value)} {...props} />;
   const lineNotes = section => <section style={{ ...card, overflowX: "auto" }}><table style={tableStyle}><thead><tr><th style={cellStyle}>الصنف</th><th style={cellStyle}>ملاحظة الصنف</th></tr></thead><tbody>{form[section].map((row, index) => <tr key={`${section}-${row.id || index}`}><td style={cellStyle}>{productById(row.productId)?.name || `الصنف ${index + 1}`}</td><td style={cellStyle}><NoteField compact label={`ملاحظة الصنف — ${productById(row.productId)?.name || `الصنف ${index + 1}`}`} value={row.notes} onChange={event => updateLine(section, index, "notes", event.target.value)} /></td></tr>)}{!form[section].length && <tr><td style={cellStyle} colSpan={2}>لا توجد أصناف</td></tr>}</tbody></table></section>;
   const selectWarehouse = (value, onChange) => <select style={field} value={value ?? ""} onChange={e => onChange(e.target.value)}><option value="">اختر المخزن</option>{warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select>;
@@ -134,13 +159,13 @@ export default function ExternalManufacturing({ products = [], warehouses = [], 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}><div><small style={{ color: "#58708e" }}>إدارة ومتابعة عمليات التصنيع الخارجي</small><h1 style={{ margin: "4px 0" }}>التصنيع الخارجي</h1></div><button style={btn} onClick={openNew}>＋ عملية تصنيع جديدة</button></div>
       <section className="external-manufacturing-filters" style={{ ...card, display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr 1fr auto", gap: 12, alignItems: "end" }}>
         <label>بحث<input style={field} placeholder="رقم العملية أو اسم المصنع" value={search} onChange={e => setSearch(e.target.value)} /></label>
-        <label>المصنع<select style={field} value={factoryFilter} onChange={e => setFactoryFilter(e.target.value)}><option value="">كل المصانع</option>{[...new Set(orders.map(o => o.manufacturer))].map(f => <option key={f}>{f}</option>)}</select></label>
+        <label>المصنع<select style={field} value={factoryFilter} onChange={e => setFactoryFilter(e.target.value)}><option value="">كل المصانع</option>{factories.map(f => <option key={f}>{f}</option>)}</select></label>
         <label>الحالة<select style={field} value={statusFilter} onChange={e => setStatusFilter(e.target.value)}><option value="">كل الحالات</option>{Object.entries(statusLabels).map(([v,l]) => <option key={v} value={v}>{l}</option>)}</select></label>
         <label>من تاريخ<input style={field} type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} /></label><label>إلى تاريخ<input style={field} type="date" value={toDate} onChange={e => setToDate(e.target.value)} /></label><button style={secondary} onClick={() => { setSearch(""); setFactoryFilter(""); setStatusFilter(""); setFromDate(""); setToDate(""); }}>إعادة ضبط</button>
       </section>
-      <section style={{ ...card, overflowX: "auto" }}><table style={tableStyle}><thead><tr>{["#", "رقم العملية", "تاريخ الخروج", "المصنع", "مخزن المصدر", "مخزن الاستلام", "الخامات", "المنتجات", "الحالة", "الإجراءات"].map(h => <th style={cellStyle} key={h}>{h}</th>)}</tr></thead><tbody>{filtered.map((o, i) => <Fragment key={o.id}><tr><td style={cellStyle}>{i + 1}</td><td style={cellStyle}>{o.orderNumber}</td><td style={cellStyle}>{o.orderDate}</td><td style={cellStyle}>{o.manufacturer}</td><td style={cellStyle}>{o.sourceWarehouseName}</td><td style={cellStyle}>{o.receivingWarehouseName}</td><td style={cellStyle}>{o.materials.length}</td><td style={cellStyle}>{o.products.length}</td><td style={cellStyle}>{statusLabels[o.status]}</td><td style={{ ...cellStyle, whiteSpace: "nowrap" }}><button style={secondary} onClick={() => showOrder(o)}>عرض</button> <button style={secondary} onClick={() => openEdit(o)}>تعديل</button> <button style={{ ...secondary, color: "#c5221f" }} onClick={() => deleteOrder(o)}>حذف</button> <button style={secondary} onClick={() => printOrder(o)}>طباعة</button></td></tr>{o.notes && <tr className="note-table-row"><td style={cellStyle} colSpan={10}><strong>ملاحظات العملية:</strong> {o.notes}</td></tr>}</Fragment>)}{!filtered.length && <tr><td style={cellStyle} colSpan={10}>لا توجد عمليات تصنيع مطابقة</td></tr>}</tbody></table></section>
+      <section style={{ ...card, overflowX: "auto" }}><table style={tableStyle}><thead><tr>{["#", "رقم العملية", "تاريخ الخروج", "المصنع", "مخزن المصدر", "مخزن الاستلام", "الخامات", "المنتجات", "الحالة", "الإجراءات"].map(h => <th style={cellStyle} key={h}>{h}</th>)}</tr></thead><tbody>{filtered.map((o, i) => <Fragment key={o.id}><tr><td style={cellStyle}>{i + 1}</td><td style={cellStyle}>{o.orderNumber}</td><td style={cellStyle}>{o.orderDate}</td><td style={cellStyle}>{o.manufacturer}</td><td style={cellStyle}>{o.sourceWarehouseName}</td><td style={cellStyle}>{o.receivingWarehouseName}</td><td style={cellStyle}>{o.materials?.length ?? o.materialsCount ?? 0}</td><td style={cellStyle}>{o.products?.length ?? o.productsCount ?? 0}</td><td style={cellStyle}>{statusLabels[o.status]}</td><td style={{ ...cellStyle, whiteSpace: "nowrap" }}><button style={secondary} onClick={() => showOrder(o)}>عرض</button> <button style={secondary} onClick={() => openEdit(o)}>تعديل</button> <button style={{ ...secondary, color: "#c5221f" }} disabled={actionBusy} onClick={() => deleteOrder(o)}>{actionBusy ? "جارٍ التنفيذ..." : "حذف"}</button> <button style={secondary} onClick={() => printFullOrder(o)}>طباعة</button></td></tr>{o.notes && <tr className="note-table-row"><td style={cellStyle} colSpan={10}><strong>ملاحظات العملية:</strong> {o.notes}</td></tr>}</Fragment>)}{!filtered.length && <tr><td style={cellStyle} colSpan={10}>{pageError || (pageLoading ? "جارٍ تحميل عمليات التصنيع..." : "لا توجد عمليات تصنيع مطابقة")}</td></tr>}</tbody></table><InfiniteLoadMore hasMore={hasMore} onLoadMore={loadMore} loadedCount={filtered.length} totalCount={totalCount} /></section>
     </>}
-    {view === "form" && <FormDialog title={selected ? "تعديل أمر التصنيع" : "إنشاء أمر تصنيع جديد"} onClose={() => setView(selected ? "detail" : "list")} busy={busy} maxWidth="lg"><div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><h1>{selected ? "تعديل أمر التصنيع " + selected.orderNumber : "إنشاء أمر تصنيع جديد"}</h1><button style={secondary} onClick={() => setView(selected ? "detail" : "list")}>رجوع</button></div>
+    {view === "form" && <FormDialog title={selected ? "تعديل أمر التصنيع" : "إنشاء أمر تصنيع جديد"} onClose={() => setView(selected ? "detail" : "list")} busy={busy} maxWidth="lg"><div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><h1>{selected ? "تعديل أمر التصنيع " + selected.orderNumber : "إنشاء أمر تصنيع جديد"}</h1><button style={secondary} disabled={busy} onClick={() => setView(selected ? "detail" : "list")}>رجوع</button></div>
       <form onSubmit={save} style={{ display: "grid", gap: 14 }}>
         <section className="external-manufacturing-order-fields" style={{ ...card, display: "grid", gridTemplateColumns: "repeat(3,minmax(160px,1fr))", gap: 14 }}>
           <label>اسم المصنع{input(form.manufacturer, v => updateField("manufacturer", v))}</label><div style={{ gridColumn: "span 2", color: "#526983", alignSelf: "center" }}>{selected ? "أضف المنتجات التي وصلت فعلًا وحدد مخزن دخولها وكميتها. يمكن استخدام نفس المخزن أو عدة مخازن." : "سجّل الخامات المرسلة ومخزن خروج كل خامة فقط. أضف المنتجات ومخازن دخولها لاحقًا عند وصولها."}</div><label>تاريخ الأمر{input(form.orderDate, v => updateField("orderDate", v), { type: "date" })}</label><label>الحالة<select style={field} value={form.status} onChange={e => updateField("status", e.target.value)}>{Object.entries(statusLabels).map(([v,l]) => <option key={v} value={v}>{l}</option>)}</select></label><label>كمية الهالك{input(form.wastageQuantity, v => updateField("wastageQuantity", v), { type: "number", step: "any" })}</label><label style={{ gridColumn: "span 2" }}>ملاحظات{input(form.notes, v => updateField("notes", v))}</label>
@@ -152,13 +177,13 @@ export default function ExternalManufacturing({ products = [], warehouses = [], 
         {selected && lineNotes("products")}
         {selected && lineTable("returns", "مرتجعات الخامات من المصنع", "إضافة مرتجع", blankReturn)}
         {selected && lineNotes("returns")}
-        <div style={{ display: "flex", gap: 10, justifyContent: "flex-start" }}><button type="submit" style={btn} disabled={busy}>{busy ? "جارٍ الحفظ..." : "حفظ أمر التصنيع"}</button><button type="button" style={secondary} onClick={() => setView(selected ? "detail" : "list")}>إلغاء</button></div>
+        <div style={{ display: "flex", gap: 10, justifyContent: "flex-start" }}><button type="submit" style={btn} disabled={busy}>{busy ? "جارٍ الحفظ..." : "حفظ أمر التصنيع"}</button><button type="button" style={secondary} disabled={busy} onClick={() => setView(selected ? "detail" : "list")}>إلغاء</button></div>
       </form>
     </FormDialog>}
-    {(view === "detail" || (view === "form" && selected)) && freshSelected && <><div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}><div><small>التصنيع الخارجي</small><h1 style={{ margin: "4px 0" }}>أمر التصنيع رقم {freshSelected.orderNumber}</h1><b>{statusLabels[freshSelected.status]}</b></div><div style={{ display: "flex", gap: 8, alignItems: "center" }}><button style={secondary} onClick={() => setView("list")}>رجوع</button><button style={secondary} onClick={() => openEdit(freshSelected)}>{freshSelected.products.length ? "تعديل الاستلام" : "تسجيل وصول المنتجات"}</button><button style={secondary} onClick={() => printOrder(freshSelected)}>طباعة</button>{freshSelected.status !== "CANCELLED" && <button style={{ ...btn, background: "#d93025" }} onClick={() => changeStatus(freshSelected, "CANCELLED")}>إلغاء العملية</button>}{freshSelected.status === "CANCELLED" && <button style={btn} onClick={() => changeStatus(freshSelected, "IN_PROGRESS")}>إعادة تفعيل</button>}</div></div>
+    {(view === "detail" || (view === "form" && selected)) && freshSelected && <><div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}><div><small>التصنيع الخارجي</small><h1 style={{ margin: "4px 0" }}>أمر التصنيع رقم {freshSelected.orderNumber}</h1><b>{statusLabels[freshSelected.status]}</b></div><div style={{ display: "flex", gap: 8, alignItems: "center" }}><button style={secondary} onClick={() => setView("list")}>رجوع</button><button style={secondary} onClick={() => openEdit(freshSelected)}>{freshSelected.products.length ? "تعديل الاستلام" : "تسجيل وصول المنتجات"}</button><button style={secondary} onClick={() => printOrder(freshSelected)}>طباعة</button>{freshSelected.status !== "CANCELLED" && <button style={{ ...btn, background: "#d93025" }} disabled={actionBusy} onClick={() => changeStatus(freshSelected, "CANCELLED")}>{actionBusy ? "جارٍ التنفيذ..." : "إلغاء العملية"}</button>}{freshSelected.status === "CANCELLED" && <button style={btn} disabled={actionBusy} onClick={() => changeStatus(freshSelected, "IN_PROGRESS")}>{actionBusy ? "جارٍ التنفيذ..." : "إعادة تفعيل"}</button>}</div></div>
       <section style={card}><h3>البيانات الأساسية</h3><div className="external-manufacturing-fields" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 16 }}><div>رقم الأمر: <b>{freshSelected.orderNumber}</b></div><div>المصنع: <b>{freshSelected.manufacturer}</b></div><div>مخزن المصدر: <b>{freshSelected.sourceWarehouseName}</b></div><div>تاريخ الأمر: <b>{freshSelected.orderDate}</b></div><div>مخزن الاستلام: <b>{freshSelected.receivingWarehouseName}</b></div><div>الحالة: <b>{statusLabels[freshSelected.status]}</b></div><div>الهالك: <b>{freshSelected.wastageQuantity}</b></div></div>{freshSelected.notes && <table style={tableStyle}><tbody><tr className="note-table-row"><th style={cellStyle}>ملاحظات العملية</th><td style={cellStyle}>{freshSelected.notes}</td></tr></tbody></table>}</section>
       <div className="external-manufacturing-fields" style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: 14 }}>
-        {[["الخامات المرسلة للمصنع", freshSelected.materials, "quantity", "materials"], ["المنتجات الناتجة من التصنيع", freshSelected.products, "receivedQuantity", "products"], ["الخامات المتبقية عند المصنع", freshSelected.materials, "remainingQuantity", null], ["مرتجعات الخامات من المصنع", freshSelected.returns, "quantity", null]].map(([title, rows, key, editableSection]) => <section style={card} key={title}><h3 style={{ marginTop: 0 }}>{title}</h3><div style={{ overflowX: "auto" }}><table style={tableStyle}><thead><tr><th style={cellStyle}>الصنف</th><th style={cellStyle}>المخزن</th><th style={cellStyle}>الكمية</th><th style={cellStyle}>الوحدة</th>{title.includes("مرتجعات") && <th style={cellStyle}>التاريخ</th>}{editableSection && <th style={cellStyle}>الإجراءات</th>}</tr></thead><tbody>{rows.map((r, i) => <tr key={r.id || i}><td style={cellStyle}>{r.productName}</td><td style={cellStyle}>{r.warehouseName}</td><td style={cellStyle}>{r[key] ?? r.expectedQuantity}</td><td style={cellStyle}>{r.unit}</td>{title.includes("مرتجعات") && <td style={cellStyle}>{r.date}</td>}{editableSection && <td style={{ ...cellStyle, whiteSpace: "nowrap" }}><button type="button" style={secondary} onClick={() => openEdit(freshSelected)}>تعديل</button> <button type="button" style={{ ...secondary, color: "#c5221f" }} onClick={() => removeDetailLine(freshSelected, editableSection, r.id)}>حذف</button></td>}</tr>)}{!rows.length && <tr><td style={cellStyle} colSpan={editableSection ? 5 : 4}>لا توجد بيانات</td></tr>}</tbody></table></div></section>)}
+        {[["الخامات المرسلة للمصنع", freshSelected.materials, "quantity", "materials"], ["المنتجات الناتجة من التصنيع", freshSelected.products, "receivedQuantity", "products"], ["الخامات المتبقية عند المصنع", freshSelected.materials, "remainingQuantity", null], ["مرتجعات الخامات من المصنع", freshSelected.returns, "quantity", null]].map(([title, rows, key, editableSection]) => <section style={card} key={title}><h3 style={{ marginTop: 0 }}>{title}</h3><div style={{ overflowX: "auto" }}><table style={tableStyle}><thead><tr><th style={cellStyle}>الصنف</th><th style={cellStyle}>المخزن</th><th style={cellStyle}>الكمية</th><th style={cellStyle}>الوحدة</th>{title.includes("مرتجعات") && <th style={cellStyle}>التاريخ</th>}{editableSection && <th style={cellStyle}>الإجراءات</th>}</tr></thead><tbody>{rows.map((r, i) => <tr key={r.id || i}><td style={cellStyle}>{r.productName}</td><td style={cellStyle}>{r.warehouseName}</td><td style={cellStyle}>{r[key] ?? r.expectedQuantity}</td><td style={cellStyle}>{r.unit}</td>{title.includes("مرتجعات") && <td style={cellStyle}>{r.date}</td>}{editableSection && <td style={{ ...cellStyle, whiteSpace: "nowrap" }}><button type="button" style={secondary} onClick={() => openEdit(freshSelected)}>تعديل</button> <button type="button" style={{ ...secondary, color: "#c5221f" }} disabled={actionBusy} onClick={() => removeDetailLine(freshSelected, editableSection, r.id)}>{actionBusy ? "جارٍ الحذف..." : "حذف"}</button></td>}</tr>)}{!rows.length && <tr><td style={cellStyle} colSpan={editableSection ? 5 : 4}>لا توجد بيانات</td></tr>}</tbody></table></div></section>)}
       </div><section style={card}><h3 style={{ marginTop: 0 }}>ملاحظات الأصناف</h3><div style={{ overflowX: "auto" }}><table style={tableStyle}><thead><tr><th style={cellStyle}>القسم</th><th style={cellStyle}>الصنف</th><th style={cellStyle}>الملاحظة</th></tr></thead><tbody>{[["الخامات المرسلة", freshSelected.materials], ["المنتجات الناتجة", freshSelected.products], ["مرتجعات الخامات", freshSelected.returns]].flatMap(([sectionTitle, rows]) => rows.filter(row => row.notes).map((row, index) => <tr key={`${sectionTitle}-${row.id || index}`} className="note-table-row"><td style={cellStyle}>{sectionTitle}</td><td style={cellStyle}>{row.productName || `الصنف ${index + 1}`}</td><td style={cellStyle}>{row.notes}</td></tr>))}{!freshSelected.materials.some(row => row.notes) && !freshSelected.products.some(row => row.notes) && !freshSelected.returns.some(row => row.notes) && <tr><td style={cellStyle} colSpan={3}>لا توجد ملاحظات على الأصناف.</td></tr>}</tbody></table></div></section>
     </>}
   </div>;

@@ -1,7 +1,7 @@
 ﻿import { MuiInput } from "./MuiControls.jsx";
 import FormDialog from "./FormDialog.jsx";
 import { Button, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
-import { Fragment, useCallback, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api/baba.jsx";
 import { printInvoice } from "../printInvoice.jsx";
 import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
@@ -60,6 +60,7 @@ export default function RetailSalesInvoices({ paymentSummary = {}, onRefresh, on
   const paymentSummaryRef = useRef(paymentSummary);
   paymentSummaryRef.current = paymentSummary;
   const [expandedInvoice, setExpandedInvoice] = useState(null);
+  const [deletingInvoiceId, setDeletingInvoiceId] = useState(null);
   const [search, setSearch] = useState("");
   const [selectedDate, setSelectedDate] = useState("");
 
@@ -73,6 +74,47 @@ export default function RetailSalesInvoices({ paymentSummary = {}, onRefresh, on
   const { items: visibleItems, totalCount: totalInvoiceCount, hasMore, loading: pageLoading, error: pageError, loadMore, reload } =
     useBackendInfiniteList(fetchPage, `${search}|${selectedDate}`);
   const filteredInvoices = visibleItems;
+  const [summaryTotal, setSummaryTotal] = useState({ count: 0, total: 0 });
+  const [dayTotals, setDayTotals] = useState({});
+  const [summaryVersion, setSummaryVersion] = useState(0);
+  const retailParams = useCallback((fromDate, toDate) => ({
+    keyword: search.trim(), status: "CONFIRMED", type: "SMALL_WHOLESALE", direction: "SALE",
+    fromDate: fromDate || undefined, toDate: toDate || undefined,
+  }), [search]);
+
+  // الإجمالي على كل الفواتير المطابقة للفلاتر من summary-total.
+  useEffect(() => {
+    let active = true;
+    api.invoices.summaryTotal(retailParams(selectedDate, selectedDate))
+      .then((result) => { if (active) setSummaryTotal(result || { count: 0, total: 0 }); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [retailParams, selectedDate, summaryVersion]);
+
+  // إجمالي كل يوم معروض (ومنها اليوم) من summary-total بتاريخ ذلك اليوم.
+  const loadedDates = useMemo(
+    () => [...new Set(visibleItems.map((invoice) => invoice.date).filter(Boolean))],
+    [visibleItems],
+  );
+  const loadedDatesKey = loadedDates.join(",");
+  useEffect(() => {
+    if (!loadedDates.length) return undefined;
+    let active = true;
+    Promise.all(loadedDates.map(async (date) => {
+      try {
+        const result = await api.invoices.summaryTotal(retailParams(date, date));
+        return [date, Number(result?.total || 0)];
+      } catch { return [date, null]; }
+    })).then((entries) => {
+      if (!active) return;
+      setDayTotals((current) => ({
+        ...current,
+        ...Object.fromEntries(entries.filter(([, total]) => total != null)),
+      }));
+    });
+    return () => { active = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadedDatesKey, retailParams, summaryVersion]);
 
   const groupedInvoices = useMemo(
     () =>
@@ -84,10 +126,7 @@ export default function RetailSalesInvoices({ paymentSummary = {}, onRefresh, on
     [visibleItems],
   );
 
-  const grandTotal = filteredInvoices.reduce(
-    (total, invoice) => total + getInvoiceTotal(invoice),
-    0,
-  );
+  const grandTotal = Number(summaryTotal.total || 0);
 
   const toggleInvoice = (id) => {
     setExpandedInvoice((current) => (current === id ? null : id));
@@ -103,13 +142,17 @@ export default function RetailSalesInvoices({ paymentSummary = {}, onRefresh, on
 
   const handleDelete = async (invoice) => {
     if (!window.confirm(`حذف الفاتورة ${invoice.invoiceNumber} نهائيًا مع معاملاتها وإرجاع الكميات للمخزن؟`)) return;
+    setDeletingInvoiceId(invoice.id);
     try {
       await api.invoices.remove(invoice.id);
       await onRefresh?.();
+      setSummaryVersion((version) => version + 1);
       await reload();
       setExpandedInvoice(null);
     } catch (error) {
       alert(error.message || "تعذر إلغاء الفاتورة");
+    } finally {
+      setDeletingInvoiceId(null);
     }
   };
   return (
@@ -142,7 +185,7 @@ export default function RetailSalesInvoices({ paymentSummary = {}, onRefresh, on
         </div>
 
         <div className="retail-summary-content">
-          <span>إجمالي الفواتير المعروضة بعد الخصم</span>
+          <span>إجمالي الفواتير المطابقة للفلاتر بعد الخصم</span>
           <strong>{formatMoney(grandTotal)}</strong>
         </div>
 
@@ -197,10 +240,9 @@ export default function RetailSalesInvoices({ paymentSummary = {}, onRefresh, on
 
       <section className="retail-days-list">
         {Object.entries(groupedInvoices).map(([date, dayInvoices]) => {
-          const dailyTotal = filteredInvoices.filter((invoice) => invoice.date === date).reduce(
-            (total, invoice) => total + getInvoiceTotal(invoice),
-            0,
-          );
+          const dailyTotal = dayTotals[date] ?? filteredInvoices
+            .filter((invoice) => invoice.date === date)
+            .reduce((total, invoice) => total + getInvoiceTotal(invoice), 0);
 
           const isToday = date === getToday();
 
@@ -338,8 +380,9 @@ export default function RetailSalesInvoices({ paymentSummary = {}, onRefresh, on
 
                                 <Button
                                   type="button"
-                                  title="حذف"
+                                  title={deletingInvoiceId === invoice.id ? "جارٍ حذف الفاتورة..." : "حذف"}
                                   aria-label="حذف الفاتورة"
+                                  disabled={deletingInvoiceId === invoice.id}
                                   onClick={() => handleDelete(invoice)}
                                   className="retail-action-button retail-delete-button"
                                 >

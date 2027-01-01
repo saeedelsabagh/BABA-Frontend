@@ -1,38 +1,30 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Search, RefreshCw } from "lucide-react";
 import { api } from "../api/baba.jsx";
+import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
 
 const number = (value) => Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 20 });
 
-export default function LowStock() {
-  const [items, setItems] = useState([]);
+export default function LowStock({ warehouses: warehousesProp = [] }) {
   const [search, setSearch] = useState("");
-  const [warehouse, setWarehouse] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [warehouseId, setWarehouseId] = useState("");
+  const [fetchedWarehouses, setFetchedWarehouses] = useState([]);
+  const warehouses = warehousesProp.length ? warehousesProp : fetchedWarehouses;
 
-  const loadItems = async () => {
-    setLoading(true);
-    setError("");
-    try {
-      setItems(await api.warehouses.lowStockItems());
-    } catch (cause) {
-      setError(cause.message || "تعذر تحميل الأصناف التي قاربت على النفاد.");
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    if (warehousesProp.length) return;
+    let active = true;
+    api.warehouses.list()
+      .then((rows) => { if (active) setFetchedWarehouses(rows || []); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, [warehousesProp.length]);
 
-  useEffect(() => { loadItems(); }, []);
-
-  const warehouses = useMemo(() => [...new Set(items.map((item) => item.warehouseName).filter(Boolean))], [items]);
-  const filtered = useMemo(() => {
-    const term = search.trim().toLocaleLowerCase();
-    return items.filter((item) => {
-      const matchesText = !term || `${item.productName || ""} ${item.productCode || ""} ${item.warehouseName || ""}`.toLocaleLowerCase().includes(term);
-      return matchesText && (!warehouse || item.warehouseName === warehouse);
-    });
-  }, [items, search, warehouse]);
+  const fetchPage = useCallback((page, size) => api.warehouses.lowStockPage({
+    page, size, keyword: search.trim(), warehouseId: warehouseId || undefined,
+  }), [search, warehouseId]);
+  const { items: filtered, totalCount, hasMore, loading, error, loadMore, reload } =
+    useBackendInfiniteList(fetchPage, `${search}|${warehouseId}`);
 
   return (
     <div className="page-stack low-stock-page" dir="rtl">
@@ -42,7 +34,7 @@ export default function LowStock() {
           <h1><AlertTriangle size={26} /> أصناف قاربت على النفاد</h1>
           <p className="muted">الأصناف التي وصلت كميتها إلى حد التنبيه المحدد في كل مخزن أو أصبحت أقل منه.</p>
         </div>
-        <button type="button" className="btn-secondary" onClick={loadItems} disabled={loading}>
+        <button type="button" className="btn-secondary" onClick={reload} disabled={loading}>
           <RefreshCw size={17} /> تحديث القائمة
         </button>
       </div>
@@ -53,15 +45,15 @@ export default function LowStock() {
             <Search size={18} />
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="ابحث باسم الصنف أو الكود أو المخزن" />
           </label>
-          <select value={warehouse} onChange={(event) => setWarehouse(event.target.value)} aria-label="تصفية حسب المخزن">
+          <select value={warehouseId} onChange={(event) => setWarehouseId(event.target.value)} aria-label="تصفية حسب المخزن">
             <option value="">كل المخازن</option>
-            {warehouses.map((name) => <option key={name} value={name}>{name}</option>)}
+            {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
           </select>
-          <strong>{filtered.length} صنف</strong>
+          <strong>{totalCount} صنف</strong>
         </div>
 
         {error && <div className="empty-state">{error}</div>}
-        {loading ? <div className="empty-state">جارٍ تحميل الأصناف...</div> : !error && (
+        {loading && !filtered.length ? <div className="empty-state">جارٍ تحميل الأصناف...</div> : !error && (
           <div className="table-scroll">
             <table className="low-stock-table">
               <thead><tr><th>#</th><th>الصنف</th><th>الكود</th><th>المخزن</th><th>الكمية الحالية</th><th>حد التنبيه</th><th>النقص عن الحد</th></tr></thead>
@@ -80,6 +72,7 @@ export default function LowStock() {
                 {!filtered.length && <tr><td colSpan={7} className="empty-state">مفيش أصناف وصلت لحد التنبيه المحدد.</td></tr>}
               </tbody>
             </table>
+            <InfiniteLoadMore hasMore={hasMore} onLoadMore={loadMore} loadedCount={filtered.length} totalCount={totalCount} />
           </div>
         )}
       </section>

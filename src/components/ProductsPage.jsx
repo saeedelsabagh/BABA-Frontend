@@ -1,7 +1,8 @@
 import FormDialog from "./FormDialog.jsx";
 ﻿
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api/baba.jsx";
+import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
 import {
   Plus,
   Search,
@@ -17,11 +18,7 @@ import {
 const money = (value) =>
   `${Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 20 })} ج.م`;
 const emptyProduct = { name: "", unit: "قطعة", code: "", description: "", purchasePrice: "", wholesalePrice: "", retailPrice: "", quantity: "", lowStockThreshold: "0" };
-const compactName = (name) => name.replace(/\s+/g, "");
 const normalizeName = (name) => name.trim().replace(/\s+/g, " ");
-const matchesProductSearch = (product, query) =>
-  `${product.id} ${product.name} ${product.unit}`.toLowerCase().includes(query) ||
-  compactName(product.name.toLowerCase()).includes(compactName(query));
 
 export default function Warehouses({
   isAdmin = false,
@@ -41,6 +38,11 @@ export default function Warehouses({
   const [editingSupplierId, setEditingSupplierId] = useState(null);
   const [supplierOptions, setSupplierOptions] = useState([]);
   const [savingThresholdId, setSavingThresholdId] = useState(null);
+  const [savingWarehouse, setSavingWarehouse] = useState(false);
+  const [deletingWarehouseId, setDeletingWarehouseId] = useState(null);
+  const [removingProductId, setRemovingProductId] = useState(null);
+  const [savingSupplierId, setSavingSupplierId] = useState(null);
+  const [loadingSupplierId, setLoadingSupplierId] = useState(null);
 
   const [productForm, setProductForm] = useState(emptyProduct);
 
@@ -59,38 +61,71 @@ export default function Warehouses({
   const getQuantity = (warehouse, productId) =>
     Number(warehouse?.stock?.[productId] || 0);
 
-  // البحث العام عن الصنف في جميع المخازن.
-  const globalResults = useMemo(() => {
-    const query = globalSearch.trim().toLowerCase();
+  // جدول أصناف المخزن المختار من الخادم (بحث + infinite scroll).
+  const fetchItemsPage = useCallback((page, size) => selectedWarehouseId == null
+    ? Promise.resolve({ content: [], totalElements: 0, hasNext: false })
+    : api.warehouses.itemsPage(selectedWarehouseId, { page, size, keyword: warehouseSearch.trim() }),
+  [selectedWarehouseId, warehouseSearch]);
+  const { items: itemRows, totalCount: localTotalCount, hasMore: localHasMore,
+    loading: localLoading, error: localError, loadMore: loadMoreLocal, reload: reloadItems } =
+    useBackendInfiniteList(fetchItemsPage, `${selectedWarehouseId}|${warehouseSearch}`);
 
-    if (!query) return [];
+  // Merge each stock row with the product data from props (forms/editing
+  // keep using props exactly as before).
+  const localProducts = useMemo(() => itemRows.map((row) => {
+    const productId = row.productId ?? row.id;
+    const product = products.find((item) => String(item.id) === String(productId)) || {};
+    const stock = row.productId != null ? row
+      : selectedWarehouse?.stockItems?.find((item) => String(item.productId) === String(productId));
+    return {
+      ...product,
+      id: productId,
+      name: row.productName || row.name || product.name || "",
+      unit: row.unit || product.unit || "قطعة",
+      code: row.productCode || row.code || product.code || "",
+      description: row.description ?? product.description ?? "",
+      purchasePrice: product.purchasePrice ?? row.purchasePrice,
+      wholesalePrice: product.wholesalePrice ?? row.wholesalePrice,
+      retailPrice: product.retailPrice ?? row.retailPrice,
+      stock,
+    };
+  }), [itemRows, products, selectedWarehouse]);
 
-    return products
-      .filter((product) => matchesProductSearch(product, query))
-      .map((product) => ({
-        ...product,
-        locations: warehouses
-          .filter((warehouse) => warehouse.stockItems?.some((row) => row.productId === product.id))
-          .map((warehouse) => ({
-            id: warehouse.id,
-            name: warehouse.name,
-            quantity: getQuantity(warehouse, product.id),
-          })),
-      }));
-  }, [globalSearch, products, warehouses]);
+  // البحث العام عن الصنف في جميع المخازن من الخادم.
+  const fetchGlobalPage = useCallback((page, size) => !globalSearch.trim()
+    ? Promise.resolve({ content: [], totalElements: 0, hasNext: false })
+    : api.products.page({ page, size, keyword: globalSearch.trim() }),
+  [globalSearch]);
+  const { items: globalRows, totalCount: globalTotalCount, hasMore: globalHasMore,
+    loading: globalLoading, error: globalError, loadMore: loadMoreGlobal } =
+    useBackendInfiniteList(fetchGlobalPage, globalSearch);
+  const globalResults = useMemo(() => globalRows.map((product) => ({
+    ...product,
+    totalQuantity: product.totalQuantity ?? warehouses.reduce(
+      (sum, warehouse) => sum + getQuantity(warehouse, product.id), 0),
+    locations: product.locations || warehouses
+      .filter((warehouse) => warehouse.stockItems?.some((row) => row.productId === product.id))
+      .map((warehouse) => ({
+        id: warehouse.id,
+        name: warehouse.name,
+        quantity: getQuantity(warehouse, product.id),
+      })),
+  })), [globalRows, warehouses]);
 
-  // الأصناف الموجودة في المخزن المحدد فقط.
-  const localProducts = useMemo(() => {
-    if (!selectedWarehouse) return [];
-
-    const query = warehouseSearch.trim().toLowerCase();
-
-    return products.filter((product) => {
-      const matchesSearch = matchesProductSearch(product, query);
-
-      return selectedWarehouse.stockItems?.some((row) => row.productId === product.id) && matchesSearch;
-    });
-  }, [products, selectedWarehouse, warehouseSearch]);
+  // عدّادات وقيمة جرد كل مخزن من items/summary.
+  const [warehouseSummaries, setWarehouseSummaries] = useState({});
+  const loadSummaries = useCallback(async () => {
+    if (!warehouses.length) return;
+    const entries = await Promise.all(warehouses.map(async (warehouse) => {
+      try { return [warehouse.id, await api.warehouses.itemsSummary(warehouse.id)]; }
+      catch { return [warehouse.id, null]; }
+    }));
+    setWarehouseSummaries(Object.fromEntries(entries.filter(([, summary]) => summary)));
+  }, [warehouses]);
+  useEffect(() => { loadSummaries(); }, [loadSummaries]);
+  const reloadLists = useCallback(async () => {
+    await Promise.all([reloadItems(), loadSummaries()]);
+  }, [reloadItems, loadSummaries]);
 
   const stockValuation = (warehouse) => {
     const rows = (warehouse?.stockItems || []).filter((row) => Number(row.quantity) > 0);
@@ -99,18 +134,36 @@ export default function Warehouses({
       missing: rows.filter((row) => row.stockValue == null).length,
     };
   };
+  const valuationFor = (warehouse) => {
+    const summary = warehouse ? warehouseSummaries[warehouse.id] : null;
+    if (summary) return {
+      total: Number(summary.stockValue || 0),
+      missing: Number(summary.unvaluedCount || 0),
+      inStock: Number(summary.inStockCount || 0),
+      itemCount: Number(summary.itemCount || 0),
+    };
+    return {
+      ...stockValuation(warehouse),
+      inStock: Object.values(warehouse?.stock || {}).filter((quantity) => Number(quantity) > 0).length,
+      itemCount: warehouse?.stockItems?.length || 0,
+    };
+  };
 
   const startSupplierEdit = async (stock) => {
+    setLoadingSupplierId(stock.id);
     try {
       const options = await api.warehouses.valuationSuppliers(stock.id);
       setSupplierOptions(options);
       setEditingSupplierId(stock.id);
     } catch (error) {
       alert(error.message || "تعذر جلب أسعار التجار");
+    } finally {
+      setLoadingSupplierId(null);
     }
   };
 
   const saveSupplier = async (stock, supplierId) => {
+    setSavingSupplierId(stock.id);
     try {
       await api.warehouses.setValuationSupplier(stock.id, {
         supplierId: supplierId ? Number(supplierId) : null,
@@ -118,24 +171,32 @@ export default function Warehouses({
       });
       setEditingSupplierId(null);
       await onRefresh?.();
+      await reloadLists();
     } catch (error) {
       alert(error.message || "تعذر حفظ تاجر الصنف");
       await onRefresh?.();
+      await reloadLists();
+    } finally {
+      setSavingSupplierId(null);
     }
   };
 
   const addWarehouse = async (event) => {
     event.preventDefault();
     const name = warehouseName.trim();
+    setSavingWarehouse(true);
     try {
       const warehouse = await api.warehouses.create({ name });
       await onRefresh?.();
+      await reloadLists();
       setSelectedWarehouseId(warehouse.id);
       setWarehouseName("");
       setShowWarehouseForm(false);
       setWarehouseSearch("");
     } catch (error) {
       alert(error.message || "تعذر إضافة المخزن");
+    } finally {
+      setSavingWarehouse(false);
     }
   };
 
@@ -148,6 +209,7 @@ export default function Warehouses({
     const wholesalePrice = productForm.wholesalePrice === "" ? null : Number(productForm.wholesalePrice);
     const retailPrice = productForm.retailPrice === "" ? null : Number(productForm.retailPrice);
     const lowStockThreshold = productForm.lowStockThreshold === "" ? null : Number(productForm.lowStockThreshold);
+    setSavingProduct(true);
     try {
       await api.warehouses.createProductAndStock(selectedWarehouse.id, {
         name,
@@ -161,16 +223,20 @@ export default function Warehouses({
         lowStockThreshold,
       });
       await onRefresh?.();
+      await reloadLists();
       setProductForm(emptyProduct);
       setShowProductForm(false);
     } catch (error) {
       alert(error.message || "تعذر إضافة الصنف للمخزن");
       await onRefresh?.();
+      await reloadLists();
+    } finally {
+      setSavingProduct(false);
     }
   };
 
   const openProductEditor = (product) => {
-    const stock = selectedWarehouse?.stockItems?.find((row) => row.productId === product.id);
+    const stock = product.stock || selectedWarehouse?.stockItems?.find((row) => row.productId === product.id);
     if (!stock) return;
     setShowProductForm(false);
     setEditingProduct({
@@ -207,9 +273,11 @@ export default function Warehouses({
       });
       setEditingProduct(null);
       await onRefresh?.();
+      await reloadLists();
     } catch (error) {
       alert(error.message || "تعذر تعديل الصنف. حدّث الصفحة وحاول مرة أخرى.");
       await onRefresh?.();
+      await reloadLists();
     } finally {
       setSavingProduct(false);
     }
@@ -222,9 +290,11 @@ export default function Warehouses({
     try {
       await api.warehouses.updateLowStockThreshold(stock.id, { threshold, version: stock.version });
       await onRefresh?.();
+      await reloadLists();
     } catch (error) {
       alert(error.message || "تعذر حفظ حد التنبيه.");
       await onRefresh?.();
+      await reloadLists();
     } finally {
       setSavingThresholdId(null);
     }
@@ -233,8 +303,9 @@ export default function Warehouses({
   const removeFromWarehouse = async (product) => {
     if (!selectedWarehouse) return;
     if (!window.confirm(`إزالة ${product.name} من ${selectedWarehouse.name}؟ سيتم ضبط الكمية إلى صفر مع الاحتفاظ بحركة المخزون.`)) return;
-    const stock = selectedWarehouse.stockItems?.find((row) => row.productId === product.id);
+    const stock = product.stock || selectedWarehouse.stockItems?.find((row) => row.productId === product.id);
     if (!stock) return;
+    setRemovingProductId(product.id);
     try {
       await api.warehouses.updateStock(stock.id, {
         warehouseId: selectedWarehouse.id,
@@ -243,27 +314,29 @@ export default function Warehouses({
         version: stock.version,
       });
       await onRefresh?.();
+      await reloadLists();
     } catch (error) {
       alert(error.message || "تعذر إزالة الصنف من المخزن");
+    } finally {
+      setRemovingProductId(null);
     }
   };
 
   const deleteWarehouse = async (warehouse) => {
     if (!window.confirm(`حذف المخزن "${warehouse.name}"؟`)) return;
+    setDeletingWarehouseId(warehouse.id);
     try {
       await api.warehouses.remove(warehouse.id);
       await onRefresh?.();
+      await reloadLists();
       if (selectedWarehouseId === warehouse.id) setSelectedWarehouseId(null);
     } catch (error) {
       alert(error.message || "تعذر حذف المخزن");
+    } finally {
+      setDeletingWarehouseId(null);
     }
   };
-  const totalStock = (productId) =>
-    warehouses.reduce(
-      (sum, warehouse) =>
-        sum + getQuantity(warehouse, productId),
-      0,
-    );
+
 
   return (
     <div className="page-stack warehouses-page" dir="rtl">
@@ -289,7 +362,7 @@ export default function Warehouses({
       </div>
 
       {showWarehouseForm && (
-        <FormDialog title="إضافة مخزن" onClose={() => setShowWarehouseForm(false)}><form
+        <FormDialog title="إضافة مخزن" onClose={() => setShowWarehouseForm(false)} busy={savingWarehouse}><form
           className="panel form-grid warehouses-form"
           onSubmit={addWarehouse}
         >
@@ -307,14 +380,15 @@ export default function Warehouses({
           </label>
 
           <div className="form-actions">
-            <button className="btn-primary" type="submit">
+            <button className="btn-primary" type="submit" disabled={savingWarehouse}>
               <Check size={18} />
-              حفظ المخزن
+              {savingWarehouse ? "جارٍ الحفظ..." : "حفظ المخزن"}
             </button>
 
             <button
               type="button"
               className="btn-secondary"
+              disabled={savingWarehouse}
               onClick={() => setShowWarehouseForm(false)}
             >
               إلغاء
@@ -367,14 +441,10 @@ export default function Warehouses({
                     <strong>{warehouse.name}</strong>
 
                     <small>
-                      {
-                        Object.values(warehouse.stock || {}).filter(
-                          (quantity) => Number(quantity) > 0,
-                        ).length
-                      }{" "}
+                      {valuationFor(warehouse).inStock}{" "}
                       صنف
-                      {isAdmin && <> · قيمة الجرد {money(stockValuation(warehouse).total)}
-                        {stockValuation(warehouse).missing > 0 && ` · ${stockValuation(warehouse).missing} غير مُقيّم`}</>}
+                      {isAdmin && <> · قيمة الجرد {money(valuationFor(warehouse).total)}
+                        {valuationFor(warehouse).missing > 0 && ` · ${valuationFor(warehouse).missing} غير مُقيّم`}</>}
                     </small>
                   </span>
 
@@ -384,8 +454,9 @@ export default function Warehouses({
                 <button
                   type="button"
                   className="small-icon danger-icon"
-                  title="حذف المخزن"
+                  title={deletingWarehouseId === warehouse.id ? "جارٍ حذف المخزن..." : "حذف المخزن"}
                   aria-label={`حذف المخزن ${warehouse.name}`}
+                  disabled={deletingWarehouseId === warehouse.id}
                   onClick={() => deleteWarehouse(warehouse)}
                 >
                   <Trash2 size={18} />
@@ -472,7 +543,7 @@ export default function Warehouses({
           <>
             <div className="table-toolbar warehouse-toolbar warehouses-products-toolbar">
               <span className="muted">
-                {localProducts.length} صنف
+                {localTotalCount} صنف
               </span>
 
               <button
@@ -517,9 +588,9 @@ export default function Warehouses({
             )}
 
             {isAdmin && <div className="panel warehouse-valuation-summary" role="status">
-              <strong>قيمة البضاعة في {selectedWarehouse.name}: {money(stockValuation(selectedWarehouse).total)}</strong>
-              {stockValuation(selectedWarehouse).missing > 0 && (
-                <span>القيمة جزئية: {stockValuation(selectedWarehouse).missing} صنف بدون سعر تاجر محدد.</span>
+              <strong>قيمة البضاعة في {selectedWarehouse.name}: {money(valuationFor(selectedWarehouse).total)}</strong>
+              {valuationFor(selectedWarehouse).missing > 0 && (
+                <span>القيمة جزئية: {valuationFor(selectedWarehouse).missing} صنف بدون سعر تاجر محدد.</span>
               )}
             </div>}
 
@@ -545,7 +616,7 @@ export default function Warehouses({
                   {localProducts.map((product, index) => (
                     <tr
                       key={product.id}
-                      className={editingProduct?.stockId === selectedWarehouse.stockItems?.find((row) => row.productId === product.id)?.id ? "warehouse-row-editing" : ""}
+                      className={editingProduct?.stockId === product.stock?.id ? "warehouse-row-editing" : ""}
                       onClick={(event) => {
                         if (!event.target.closest("button, input, select, a")) openProductEditor(product);
                       }}
@@ -569,10 +640,10 @@ export default function Warehouses({
                       <td>{product.unit || "قطعة"}</td>
 
                       <td>
-                        <strong>{getQuantity(selectedWarehouse, product.id)}</strong>
+                        <strong>{product.stock?.quantity ?? getQuantity(selectedWarehouse, product.id)}</strong>
                       </td>
                       <td>{(() => {
-                        const stock = selectedWarehouse.stockItems?.find((row) => row.productId === product.id);
+                        const stock = product.stock;
                         if (!stock) return "—";
                         return <input
                           className="warehouse-low-stock-input"
@@ -591,12 +662,13 @@ export default function Warehouses({
 
                       {isAdmin && <td>
                         {(() => {
-                          const stock = selectedWarehouse.stockItems?.find((row) => row.productId === product.id);
+                          const stock = product.stock;
                           if (!stock) return "—";
                           return editingSupplierId === stock.id ? (
                             supplierOptions.length === 0 ? <span className="muted">لا يوجد تجار جملة متاحون</span> : <select
                               autoFocus
                               aria-label={`تاجر شراء ${product.name}`}
+                              disabled={savingSupplierId === stock.id}
                               value={stock.valuationSupplierId || ""}
                               onChange={(event) => saveSupplier(stock, event.target.value)}
                               onBlur={() => setEditingSupplierId(null)}
@@ -611,14 +683,15 @@ export default function Warehouses({
                           ) : (
                             <button type="button" className="btn-secondary warehouse-supplier-button"
                               onClick={() => startSupplierEdit(stock)}
+                              disabled={loadingSupplierId === stock.id}
                               title="تحديد تاجر الشراء لهذا الصنف">
-                              {stock.valuationSupplierName || "حدد التاجر"}
+                              {loadingSupplierId === stock.id ? "جارٍ التحميل..." : stock.valuationSupplierName || "حدد التاجر"}
                             </button>
                           );
                         })()}
                       </td>}
                       {isAdmin && <td>{(() => {
-                        const stock = selectedWarehouse.stockItems?.find((row) => row.productId === product.id);
+                        const stock = product.stock;
                         return <button type="button" className="btn-secondary warehouse-supplier-button"
                           title="إدخال سعر التاجر اليدوي من تعديل الصنف" onClick={() => openProductEditor(product)}>
                           {stock?.purchaseUnitCost == null ? "أدخل السعر" : money(stock.purchaseUnitCost)}
@@ -626,7 +699,7 @@ export default function Warehouses({
                         </button>;
                       })()}</td>}
                       {isAdmin && <td>{(() => {
-                        const stock = selectedWarehouse.stockItems?.find((row) => row.productId === product.id);
+                        const stock = product.stock;
                         return stock?.stockValue == null ? "غير مُقيّم" : money(stock.stockValue);
                       })()}</td>}
 
@@ -657,8 +730,9 @@ export default function Warehouses({
                           <button
                             type="button"
                             className="small-icon danger-icon"
-                            title="إزالة الصنف من هذا المخزن"
+                            title={removingProductId === product.id ? "جارٍ إزالة الصنف..." : "إزالة الصنف من هذا المخزن"}
                             aria-label={`إزالة ${product.name} من المخزن`}
+                            disabled={removingProductId === product.id}
                             onClick={() =>
                               removeFromWarehouse(product)
                             }
@@ -676,13 +750,14 @@ export default function Warehouses({
                       <td colSpan={isAdmin ? 11 : 8}>
                         <div className="empty">
                           <Package size={23} />
-                          مفيش أصناف مطابقة للبحث في المخزن ده.
+                          {localError || (localLoading ? "جارٍ تحميل الأصناف..." : "مفيش أصناف مطابقة للبحث في المخزن ده.")}
                         </div>
                       </td>
                     </tr>
                   )}
                 </tbody>
               </table>
+              <InfiniteLoadMore hasMore={localHasMore} onLoadMore={loadMoreLocal} loadedCount={localProducts.length} totalCount={localTotalCount} />
             </div>
           </>
         )}
@@ -712,7 +787,7 @@ export default function Warehouses({
                       </strong>
                     </td>
 
-                    <td>{totalStock(product.id)}</td>
+                    <td>{product.totalQuantity}</td>
 
                     <td>
                       {money(
@@ -758,13 +833,14 @@ export default function Warehouses({
                   <tr>
                     <td colSpan="6">
                       <div className="empty">
-                        مفيش صنف بالاسم ده.
+                        {globalError || (globalLoading ? "جارٍ البحث..." : "مفيش صنف بالاسم ده.")}
                       </div>
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
+            <InfiniteLoadMore hasMore={globalHasMore} onLoadMore={loadMoreGlobal} loadedCount={globalResults.length} totalCount={globalTotalCount} />
           </div>
         )}
 

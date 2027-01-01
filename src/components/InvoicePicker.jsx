@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api/baba.jsx";
 import { MuiInput, MuiSelect } from "./MuiControls.jsx";
 
@@ -6,17 +6,46 @@ export default function InvoicePicker({ customerId, value, onSelect }) {
   const [keyword, setKeyword] = useState("");
   const [options, setOptions] = useState([]);
   const [error, setError] = useState("");
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const requestId = useRef(0);
 
   useEffect(() => {
-    if (!customerId) { setOptions([]); return; }
-    let active = true;
+    if (!customerId) { setOptions([]); setHasMore(false); setPage(0); return undefined; }
+    const currentRequest = ++requestId.current;
     const timer = setTimeout(() => {
       api.invoices.page({ customerId, status: "CONFIRMED", keyword, page: 0, size: 25 })
-        .then((result) => { if (active) { setOptions(result.content || []); setError(""); } })
-        .catch(() => { if (active) setError("تعذر تحميل الفواتير"); });
+        .then((result) => {
+          if (currentRequest !== requestId.current) return;
+          setOptions(result.content || []);
+          setPage(0);
+          setHasMore(Boolean(result.hasNext));
+          setError("");
+        })
+        .catch(() => { if (currentRequest === requestId.current) setError("تعذر تحميل الفواتير"); });
     }, 200);
-    return () => { active = false; clearTimeout(timer); };
+    return () => clearTimeout(timer);
   }, [customerId, keyword]);
+
+  const loadMore = async () => {
+    if (!customerId || !hasMore || loadingMore) return;
+    const currentRequest = requestId.current;
+    setLoadingMore(true);
+    try {
+      const nextPage = page + 1;
+      const result = await api.invoices.page({ customerId, status: "CONFIRMED", keyword, page: nextPage, size: 25 });
+      if (currentRequest !== requestId.current) return;
+      setOptions((current) => [...current, ...(result.content || [])]);
+      setPage(nextPage);
+      setHasMore(Boolean(result.hasNext));
+      setError("");
+    } catch {
+      if (currentRequest === requestId.current) setError("تعذر تحميل المزيد من الفواتير");
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   return <>
     <label>ابحث عن فاتورة للربط<MuiInput value={keyword} disabled={!customerId}
@@ -30,5 +59,10 @@ export default function InvoicePicker({ customerId, value, onSelect }) {
         {invoice.direction === "PURCHASE" ? "شراء" : "بيع"} · {invoice.invoiceNumber}
       </option>)}
     </MuiSelect>{error && <small className="error-message">{error}</small>}</label>
+    {hasMore && (
+      <button type="button" className="btn-secondary" onClick={loadMore} disabled={loadingMore}>
+        {loadingMore ? "جارٍ التحميل..." : "عرض المزيد"}
+      </button>
+    )}
   </>;
 }

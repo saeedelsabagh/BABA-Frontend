@@ -32,6 +32,7 @@ export default function CustomerTransactions({
 }) {
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState(null);
   const [receipt, setReceipt] = useState(null);
   const [editingTransaction, setEditingTransaction] = useState(null);
   const [dateTouched, setDateTouched] = useState(false);
@@ -108,8 +109,10 @@ export default function CustomerTransactions({
 
   const removeTransaction = async (transaction) => {
     if (!window.confirm(`حذف المعاملة رقم ${transaction.id}؟`)) return;
+    setDeletingId(transaction.id);
     try { await onDelete(transaction.id, customer.id); await reloadTransactions(); }
     catch (error) { alert(error.message || "تعذر حذف المعاملة"); }
+    finally { setDeletingId(null); }
   };
 
   if (!customer) {
@@ -178,7 +181,7 @@ export default function CustomerTransactions({
           <label>رقم العملية<MuiInput value={form.reference} onChange={(event) => setForm({ ...form, reference: event.target.value })} /></label>
           <div className="wide-field"><NoteField label="ملاحظات المعاملة" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} rows={3} /></div>
           {receipt && <span className="muted">الإيصال: {receipt.name}</span>}
-          <div className="form-actions"><Button type="submit" className="btn-primary" disabled={saving}>{saving ? "جاري الحفظ..." : editingTransaction ? "حفظ التعديل" : "حفظ المعاملة"}</Button><Button type="button" className="btn-secondary" onClick={() => { setShowForm(false); setEditingTransaction(null); }}>إلغاء</Button></div>
+          <div className="form-actions"><Button type="submit" className="btn-primary" disabled={saving}>{saving ? "جاري الحفظ..." : editingTransaction ? "حفظ التعديل" : "حفظ المعاملة"}</Button><Button type="button" className="btn-secondary" disabled={saving} onClick={() => { setShowForm(false); setEditingTransaction(null); }}>إلغاء</Button></div>
         </form></FormDialog>
       )}
       <section className="panel customer-transactions-panel">
@@ -251,7 +254,7 @@ export default function CustomerTransactions({
                   <TableCell>
                     <div className="row-actions">
                       <Button type="button" className="small-icon" title="تعديل المعاملة" onClick={() => startEdit(transaction)}><Pencil size={16} /></Button>
-                      <Button type="button" className="small-icon danger-icon" title="حذف المعاملة" onClick={() => removeTransaction(transaction)}><Trash2 size={16} /></Button>
+                      <Button type="button" className="small-icon danger-icon" title={deletingId === transaction.id ? "جارٍ حذف المعاملة..." : "حذف المعاملة"} disabled={deletingId === transaction.id} onClick={() => removeTransaction(transaction)}><Trash2 size={16} /></Button>
                       <Button type="button" className="small-icon" title="طباعة المعاملة" onClick={() => printTransaction(transaction)}><Printer size={16} /></Button>
                     </div>
                   </TableCell>

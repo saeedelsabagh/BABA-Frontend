@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { Alert, Button, Dialog, DialogTitle, DialogContent, DialogActions, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from "@mui/material";
 import { api } from "../api/baba.jsx";
 import { clearSession } from "../api/authSession.js";
+import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
 import { Eye, EyeOff, Mail, LockKeyhole, ShieldCheck, X } from "lucide-react";
 const passwordPattern = /^(?=.*[A-Za-z])(?=.*[0-9])[A-Za-z0-9]{8}$/;
 function CredentialField({ id, label, value, onChange, password = false, hint, required = false, disabled, autoComplete, maxLength, autoFocus }) {
@@ -17,12 +18,13 @@ function CredentialField({ id, label, value, onChange, password = false, hint, r
  </div>;
 }
 export default function UserManagement({ currentUser }) {
- const [users, setUsers] = useState([]), [busy, setBusy] = useState(false), [error, setError] = useState("");
+ const [busy, setBusy] = useState(false), [error, setError] = useState("");
  const [editing, setEditing] = useState(null), [email, setEmail] = useState("");
  const [newPassword, setNewPassword] = useState(""), [currentPassword, setCurrentPassword] = useState("");
  const [editError, setEditError] = useState(""), [success, setSuccess] = useState("");
- const reload = useCallback(async () => setUsers(await api.request("/api/admin/users")), []);
- useEffect(() => { reload().catch(e => setError(e.message)); }, [reload]);
+ const fetchPage = useCallback((page, size) => api.admin.usersPage({ page, size }), []);
+ const { items: users, totalCount, hasMore, loading: pageLoading, error: pageError, loadMore, reload } =
+  useBackendInfiniteList(fetchPage, "users");
  function openEditor(user) {
   setEditing(user); setEmail(user.email); setNewPassword(""); setCurrentPassword(""); setEditError(""); setSuccess("");
  }
@@ -48,12 +50,14 @@ export default function UserManagement({ currentUser }) {
  return <Paper className="user-management-page" dir="rtl" sx={{ p: { xs: 2, sm: 3 } }}>
   <Typography variant="h5" gutterBottom>إدارة المستخدمين</Typography>
   <Typography sx={{ mb: 2 }}>تعديل الإيميل أو الباسورد يلغي جلسات الحساب القديمة. الحذف يزيل حساب الدخول، والفواتير والسجلات التجارية تظل محفوظة.</Typography>
-  {error && <Alert severity="error">{error}</Alert>}
+  {(error || pageError) && <Alert severity="error">{error || pageError}</Alert>}
   {success && <Alert severity="success">{success}</Alert>}
-  <Button disabled={busy} onClick={() => reload().catch(e => setError(e.message))}>تحديث</Button>
+  <Button disabled={busy} onClick={() => reload()}>تحديث</Button>
   <TableContainer><Table><TableHead><TableRow>{["الاسم", "البريد الإلكتروني", "نوع الحساب", "الإجراء"].map(t => <TableCell key={t}>{t}</TableCell>)}</TableRow></TableHead><TableBody>
    {users.map(user => <TableRow key={user.id}><TableCell>{user.name}</TableCell><TableCell>{user.email}</TableCell><TableCell>{user.role === "ADMIN" ? "أدمن" : "عامل"}</TableCell><TableCell><Stack direction="row" spacing={1}><Button disabled={busy} onClick={() => openEditor(user)}>تعديل بيانات الدخول</Button><Button color="error" disabled={busy || user.id === currentUser.id} onClick={() => remove(user)}>حذف نهائي</Button></Stack></TableCell></TableRow>)}
+   {!users.length && <TableRow><TableCell colSpan={4}>{pageLoading ? "جارٍ تحميل المستخدمين..." : "لا يوجد مستخدمون."}</TableCell></TableRow>}
   </TableBody></Table></TableContainer>
+  <InfiniteLoadMore hasMore={hasMore} onLoadMore={loadMore} loadedCount={users.length} totalCount={totalCount} />
   <Dialog className="credentials-dialog" open={Boolean(editing)} onClose={closeEditor} fullWidth maxWidth="sm" dir="rtl" aria-labelledby="credentials-title">
    <div className="credentials-header">
     <div className="credentials-heading-icon"><ShieldCheck size={25} /></div>

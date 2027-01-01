@@ -9,7 +9,7 @@ import {
   TableRow,
 } from "@mui/material";
 
-import { Fragment, useCallback, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search, ChevronDown, ChevronUp, X, Trash2, Pencil, Printer } from "lucide-react";
 import { api } from "../api/baba.jsx";
 import { printInvoice } from "../printInvoice.jsx";
@@ -19,46 +19,113 @@ import { toInvoiceView } from "../api/invoices.js";
 const money = (n) => `${Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 20 })} ج.م`;
 const invoiceKind = (invoice) => invoice.isWaste ? "تالف" : invoice.isReturn ? "مرتجع" : invoice.direction === "PURCHASE" ? "شراء" : "بيع";
 
-export default function AllInvoices({ invoices = [], paymentSummary = {}, onRefresh, onEdit }) {
+// عملية مرتجع/تالف كفاتورة اصطناعية (نفس الشكل الذي كان يبنيه App).
+const toSyntheticInvoice = (operation) => ({
+  id: `return-${operation.id}`, invoiceNumber: operation.operationNumber, isReturn: true,
+  isWaste: operation.type === "WASTE", direction: "RETURN",
+  type: operation.invoiceType || "SMALL_WHOLESALE", status: "CONFIRMED",
+  customerId: operation.customerId,
+  customer: operation.customerName || (operation.type === "WASTE" ? "تالف داخلي" : "عميل قطاعي"),
+  customerName: operation.customerName || "", date: operation.operationDate,
+  createdAt: `${operation.operationDate}T00:00:00`,
+  total: operation.type === "WASTE" && operation.customerId
+    ? Number(operation.soldUnitPrice || 0) * Number(operation.quantity || 0)
+    : Number(operation.totalValue || 0),
+  paid: 0, discount: 0, notes: operation.notes || "",
+  items: [{ id: `return-item-${operation.id}`, productId: operation.productId,
+    warehouseId: operation.warehouseId, name: operation.productName, productName: operation.productName,
+    qty: Number(operation.quantity || 0), quantity: Number(operation.quantity || 0),
+    price: operation.customerId ? Number(operation.soldUnitPrice || 0)
+      : (Number(operation.quantity || 0) > 0 ? Number(operation.totalValue || 0) / Number(operation.quantity) : 0),
+    unitPrice: operation.customerId ? Number(operation.soldUnitPrice || 0)
+      : (Number(operation.quantity || 0) > 0 ? Number(operation.totalValue || 0) / Number(operation.quantity) : 0),
+    lineTotal: operation.type === "WASTE" && operation.customerId
+      ? Number(operation.soldUnitPrice || 0) * Number(operation.quantity || 0)
+      : Number(operation.totalValue || 0),
+    discount: 0, notes: operation.notes || "" }],
+});
+
+export default function AllInvoices({ paymentSummary = {}, onRefresh, onEdit }) {
   const paymentSummaryRef = useRef(paymentSummary);
   paymentSummaryRef.current = paymentSummary;
   const [search, setSearch] = useState("");
   const [expanded, setExpanded] = useState(null);
+  const [summaryTotal, setSummaryTotal] = useState({ count: 0, total: 0 });
+  const [operationsSummary, setOperationsSummary] = useState(null);
+  const [busyInvoiceId, setBusyInvoiceId] = useState(null);
+  const [busyItemKey, setBusyItemKey] = useState(null);
+  const [summaryVersion, setSummaryVersion] = useState(0);
 
   const fetchPage = useCallback(async (page, size) => {
     const response = await api.invoices.page({ page, size, keyword: search.trim(), status: "CONFIRMED", excludeRetailSales: true });
     return { ...response, content: (response.content || []).map((invoice) => toInvoiceView(invoice, paymentSummaryRef.current)) };
   }, [search]);
-  const { items: pageItems, totalCount: serverCount, hasMore, loading: pageLoading, error: pageError, loadMore, reload } =
+  const { items: pageItems, totalCount: serverCount, hasMore: invoicesHasMore, loading: pageLoading, error: pageError, loadMore: loadMoreInvoices, reload } =
     useBackendInfiniteList(fetchPage, search);
-  const synthetic = useMemo(() => invoices.filter((invoice) => invoice.isReturn
-    && `${invoice.id} ${invoice.invoiceNumber || ""} ${invoice.customer || ""} ${invoiceKind(invoice)}`.toLowerCase().includes(search.toLowerCase())), [invoices, search]);
-  const filtered = [...pageItems, ...synthetic].sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+
+  // العمليات الاصطناعية (مرتجع/تالف) من returns-waste/page بدل جلب الكل.
+  const fetchSyntheticPage = useCallback(async (page, size) => {
+    const response = await api.returnsWaste.page({ page, size, keyword: search.trim() });
+    return { ...response, content: (response.content || []).map(toSyntheticInvoice) };
+  }, [search]);
+  const { items: synthetic, totalCount: syntheticCount, hasMore: syntheticHasMore, loading: syntheticLoading, loadMore: loadMoreSynthetic, reload: reloadSynthetic } =
+    useBackendInfiniteList(fetchSyntheticPage, search);
+
+  const hasMore = invoicesHasMore || syntheticHasMore;
+  const loadMore = useCallback(() => {
+    if (invoicesHasMore) loadMoreInvoices();
+    if (syntheticHasMore) loadMoreSynthetic();
+  }, [invoicesHasMore, syntheticHasMore, loadMoreInvoices, loadMoreSynthetic]);
+
+  // الإجمالي على كل الفواتير المطابقة من summary-total بنفس الفلاتر،
+  // مطروحًا منه قيمة العمليات الاصطناعية (مرتجع/تالف) المطابقة لنفس
+  // البحث من returns-waste/summary، لأنها معروضة في القائمة كفواتير
+  // اصطناعية لكن قيمتها لا تُضاف لإجمالي الفواتير بل تُخصم منه.
+  useEffect(() => {
+    let active = true;
+    api.invoices.summaryTotal({ keyword: search.trim(), status: "CONFIRMED", excludeRetailSales: true })
+      .then((result) => { if (active) setSummaryTotal(result || { count: 0, total: 0 }); })
+      .catch(() => {});
+    api.returnsWaste.summary({ keyword: search.trim() })
+      .then((result) => { if (active) setOperationsSummary(result || null); })
+      .catch(() => { if (active) setOperationsSummary(null); });
+    return () => { active = false; };
+  }, [search, summaryVersion]);
+
+  const filtered = useMemo(
+    () => [...pageItems, ...synthetic].sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))),
+    [pageItems, synthetic],
+  );
   const visibleItems = filtered;
-  const totalCount = serverCount + synthetic.length;
-
-  const total = filtered.reduce(
-    (sum, invoice) => sum + Number(invoice.total || 0) * (invoice.isReturn ? -1 : 1),
-    0,
+  // قيمة كل العمليات الاصطناعية المطابقة (مرتجع + تالف)؛ returnsTotalValue
+  // احتياطي لو الباك لم يرسل operationsTotalValue بعد.
+  const operationsTotalValue = Number(
+    operationsSummary?.operationsTotalValue ?? operationsSummary?.returnsTotalValue ?? 0,
   );
-
-  const paid = filtered.reduce(
-    (sum, invoice) => sum + Number(invoice.paid || 0),
-    0,
-  );
-
-  const remainingTotal = total - paid;
+  const operationsCount = operationsSummary
+    ? Number(operationsSummary.returnsCount || 0) + Number(operationsSummary.wasteCount || 0)
+    : syntheticCount;
+  // العدّاد والإجمالي على نفس الأساس: فواتير حقيقية + عمليات اصطناعية.
+  const totalCount = Number(summaryTotal.count || serverCount) + operationsCount;
+  const total = Number(summaryTotal.total || 0) - operationsTotalValue;
+  const reloadAll = useCallback(async () => {
+    setSummaryVersion((version) => version + 1);
+    await Promise.all([reload(), reloadSynthetic()]);
+  }, [reload, reloadSynthetic]);
 
   const removeInvoice = async (invoice) => {
     if (invoice.isReturn) return;
     if (!window.confirm(`حذف الفاتورة ${invoice.invoiceNumber || invoice.id} نهائيًا مع معاملاتها وإرجاع الكمية للمخزن؟`)) return;
+    setBusyInvoiceId(invoice.id);
     try {
       await api.invoices.remove(invoice.id);
       setExpanded(null);
       await onRefresh?.();
-      await reload();
+      await reloadAll();
     } catch (error) {
       alert(error.message || "تعذر حذف الفاتورة");
+    } finally {
+      setBusyInvoiceId(null);
     }
   };
 
@@ -66,12 +133,15 @@ export default function AllInvoices({ invoices = [], paymentSummary = {}, onRefr
     if (invoice.isReturn) return;
     if (invoice.items.length === 1) return removeInvoice(invoice);
     if (!window.confirm("حذف الصنف من الفاتورة؟")) return;
+    setBusyItemKey(`${invoice.id}:${item.id}`);
     try {
       await api.invoices.deleteItem(invoice.id, item.id);
       await onRefresh?.();
-      await reload();
+      await reloadAll();
     } catch (error) {
       alert(error.message || "تعذر حذف الصنف");
+    } finally {
+      setBusyItemKey(null);
     }
   };
 
@@ -180,7 +250,7 @@ export default function AllInvoices({ invoices = [], paymentSummary = {}, onRefr
                         <div className="row-actions">
                           {!inv.isReturn && <Button type="button" className="small-icon" title="تعديل الفاتورة" onClick={(event) => { event.stopPropagation(); onEdit?.(inv); }}><Pencil size={16} /></Button>}
                           <Button type="button" className="small-icon" title="طباعة الفاتورة" onClick={(event) => { event.stopPropagation(); printInvoice(inv); }}><Printer size={16} /></Button>
-                          {!inv.isReturn && <Button type="button" className="small-icon danger-icon" title="حذف الفاتورة" onClick={(event) => { event.stopPropagation(); removeInvoice(inv); }}><Trash2 size={16} /></Button>}
+                          {!inv.isReturn && <Button type="button" className="small-icon danger-icon" title={busyInvoiceId === inv.id ? "جارٍ حذف الفاتورة..." : "حذف الفاتورة"} disabled={busyInvoiceId === inv.id} onClick={(event) => { event.stopPropagation(); removeInvoice(inv); }}><Trash2 size={16} /></Button>}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -246,7 +316,7 @@ export default function AllInvoices({ invoices = [], paymentSummary = {}, onRefr
                                         {inv.isReturn ? <span>تعديل المرتجع من صفحة المرتجعات</span> : (
                                           <div className="row-actions">
                                             <Button type="button" className="small-icon" title="تعديل الصنف" onClick={() => onEdit?.(inv)}><Pencil size={16} /></Button>
-                                            <Button type="button" className="small-icon danger-icon" title="حذف الصنف" onClick={() => removeItem(inv, item)}><Trash2 size={16} /></Button>
+                                            <Button type="button" className="small-icon danger-icon" title={busyItemKey === `${inv.id}:${item.id}` || busyInvoiceId === inv.id ? "جارٍ الحذف..." : "حذف الصنف"} disabled={busyItemKey === `${inv.id}:${item.id}` || busyInvoiceId === inv.id} onClick={() => removeItem(inv, item)}><Trash2 size={16} /></Button>
                                           </div>
                                         )}
                                       </TableCell>
@@ -301,12 +371,12 @@ export default function AllInvoices({ invoices = [], paymentSummary = {}, onRefr
           )}
         </div>
 
-        {pageLoading && <p className="muted" role="status">جارٍ تحميل الفواتير...</p>}
+        {(pageLoading || syntheticLoading) && <p className="muted" role="status">جارٍ تحميل الفواتير...</p>}
         <InfiniteLoadMore hasMore={hasMore} onLoadMore={loadMore} loadedCount={visibleItems.length} totalCount={totalCount} />
 
         <div className="table-summary all-invoices-summary">
           <div>
-            <span>إجمالي الفواتير المعروضة</span>
+            <span>إجمالي الفواتير المطابقة للبحث</span>
             <strong>{money(total)}</strong>
           </div>
         </div>

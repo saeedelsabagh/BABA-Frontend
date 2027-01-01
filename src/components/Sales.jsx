@@ -265,7 +265,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
   };
 
   return (
-    <div className="page-stack retail-sales-page" dir="rtl"><Button type="button" className="back-button invoice-create-back" onClick={onBack}><ArrowRight size={20} /> الرجوع للفواتير</Button>
+    <div className="page-stack retail-sales-page" dir="rtl"><Button type="button" className="back-button invoice-create-back" disabled={saving} onClick={onBack}><ArrowRight size={20} /> الرجوع للفواتير</Button>
       <div className="page-heading retail-sales-heading">
         <div>
           <p className="eyebrow">{direction === "PURCHASE" ? "المشتريات" : "المبيعات"}</p>
@@ -634,7 +634,7 @@ const [purchaseCustomerId, setPurchaseCustomerId] = useState("");
               >
                 <CheckCircle2 size={20} />
                 {saving ? "جارٍ الحفظ..." : initialInvoice ? "حفظ التعديلات" : direction === "PURCHASE" ? "تأكيد الشراء" : "تأكيد البيع"}
-              </Button><Button type="button" className="btn-secondary" onClick={onBack}>إلغاء</Button></div>
+              </Button><Button type="button" className="btn-secondary" disabled={saving} onClick={onBack}>إلغاء</Button></div>
     </div>
   );
 }

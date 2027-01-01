@@ -154,7 +154,7 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
 
   return (
     <div className="page-stack invoice-create-page" dir="rtl">
-      <Button type="button" className="back-button invoice-create-back" onClick={onCancel}>
+      <Button type="button" className="back-button invoice-create-back" disabled={saving} onClick={onCancel}>
         <ArrowRight size={20} /> {returnToCustomer ? "الرجوع لصفحة العميل" : "الرجوع للفواتير"}
       </Button>
       <div className="page-heading invoice-create-heading">
@@ -309,7 +309,7 @@ export default function InvoiceCreate({ customers = [], onCancel, onSave, initia
         </div>
         <div className="form-actions invoice-create-actions invoice-editor-actions">
           <Button type="submit" className="btn-primary" disabled={saving}><Save size={20} />{saving ? "جاري الحفظ..." : initialInvoice ? "حفظ التعديلات" : "حفظ الفاتورة والملاحظات"}</Button>
-          <Button type="button" className="btn-secondary" onClick={onCancel}>إلغاء</Button>
+          <Button type="button" className="btn-secondary" disabled={saving} onClick={onCancel}>إلغاء</Button>
         </div>
       </form>
     </div>

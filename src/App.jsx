@@ -103,7 +103,6 @@ export default function App({ currentUser, onLogout }) {
   const [mobileNav, setMobileNav] = useState(false);
 
   const [customerInvoiceSummary, setCustomerInvoiceSummary] = useState(null);
-  const [operationInvoices, setOperationInvoices] = useState([]);
   const [warehouses, setWarehouses] = useState([]);
   const [lowStockCount, setLowStockCount] = useState(0);
   const [customers, setCustomers] = useState([]);
@@ -114,8 +113,8 @@ export default function App({ currentUser, onLogout }) {
   const [dashboardSummary, setDashboardSummary] = useState(null);
   const [invoicePaymentSummary, setInvoicePaymentSummary] = useState({});
   const [customerTransactionSummary, setCustomerTransactionSummary] = useState(null);
-  const [customerAccountEntries, setCustomerAccountEntries] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [loadError, setLoadError] = useState("");
   const initialLoadStarted = useRef(false);
 
@@ -124,22 +123,20 @@ export default function App({ currentUser, onLogout }) {
     setLoadError("");
     try {
       const needsProducts = [ "warehouses", "stock-movements", "external-manufacturing", "returns-waste", "customer-prices", "prices"].includes(page);
-      const needsWarehouses = [ "warehouses", "stock-movements", "external-manufacturing", "returns-waste", "customer-prices", "prices"].includes(page);
+      const needsWarehouses = [ "warehouses", "low-stock", "stock-movements", "external-manufacturing", "returns-waste", "customer-prices", "prices"].includes(page);
       // stock-movements needs the quantities too: its product suggestions
       // filter by warehouse stock, and the early over-stock check reads them.
       const needsStocks = [ "warehouses", "stock-movements", "external-manufacturing", "returns-waste", "customer-prices", "prices"].includes(page);
       const needsCustomers = ["retail-sales", "returns-waste", "customer-prices", "prices", "invoice-create", "transactions"].includes(page);
       const needsProductPrices = [ "warehouses"].includes(page);
       const needsCustomerPrices = [ "customer-prices", "prices"].includes(page);
-      const needsOperations = page === "invoices";
 
-      const [productRows, warehouseRows, productPriceRows, customerPriceRows, customerPage, operations, summary, lowStockTotal] = await Promise.all([
+      const [productRows, warehouseRows, productPriceRows, customerPriceRows, customerPage, summary, lowStockTotal] = await Promise.all([
         needsProducts ? api.products.list() : Promise.resolve(null),
         needsWarehouses ? api.warehouses.list() : Promise.resolve(null),
         needsProductPrices ? api.productPrices.list() : Promise.resolve([]),
         needsCustomerPrices ? api.customerPrices.list() : Promise.resolve(null),
         needsCustomers ? api.customers.page({ page: 0, size: 100 }) : Promise.resolve(null),
-        needsOperations ? api.returnsWaste.list() : Promise.resolve(null),
         page === "dashboard" ? api.dashboard.summary() : Promise.resolve(null),
         api.warehouses.lowStockCount().catch(() => null),
       ]);
@@ -173,21 +170,6 @@ export default function App({ currentUser, onLogout }) {
       })));
       if (summary) setDashboardSummary(summary);
       if (lowStockTotal !== null) setLowStockCount(Number(lowStockTotal || 0));
-      if (needsOperations) {
-        const returnInvoices = operations.filter((operation) => operation.type === "RETURN" || operation.type === "WASTE").map((operation) => ({
-          id: `return-${operation.id}`, invoiceNumber: operation.operationNumber, isReturn: true, isWaste: operation.type === "WASTE",
-          direction: "RETURN", type: operation.invoiceType || "SMALL_WHOLESALE", status: "CONFIRMED",
-          customerId: operation.customerId, customer: operation.customerName || (operation.type === "WASTE" ? "تالف داخلي" : "عميل قطاعي"),
-          customerName: operation.customerName || "", date: operation.operationDate,
-          createdAt: `${operation.operationDate}T00:00:00`, total: operation.type === "WASTE" && operation.customerId ? Number(operation.soldUnitPrice || 0) * Number(operation.quantity || 0) : Number(operation.totalValue || 0), paid: 0, discount: 0,
-          notes: operation.notes || "", items: [{ id: `return-item-${operation.id}`, productId: operation.productId,
-            warehouseId: operation.warehouseId, name: operation.productName, productName: operation.productName,
-            qty: Number(operation.quantity || 0), quantity: Number(operation.quantity || 0),
-            price: operation.customerId ? Number(operation.soldUnitPrice || 0) : (Number(operation.quantity || 0) > 0 ? Number(operation.totalValue || 0) / Number(operation.quantity) : 0), unitPrice: operation.customerId ? Number(operation.soldUnitPrice || 0) : (Number(operation.quantity || 0) > 0 ? Number(operation.totalValue || 0) / Number(operation.quantity) : 0),
-            lineTotal: operation.type === "WASTE" && operation.customerId ? Number(operation.soldUnitPrice || 0) * Number(operation.quantity || 0) : Number(operation.totalValue || 0), discount: 0, notes: operation.notes || "" }],
-        }));
-        setOperationInvoices(returnInvoices.sort((a, b) => String(b.date || "").localeCompare(String(a.date || ""))));
-      }
       if (page === "transactions") setTransactions([]);
       if (page === "dashboard") setInvoicePaymentSummary({});
 
@@ -203,7 +185,6 @@ export default function App({ currentUser, onLogout }) {
           setSelectedCustomerId(String(refreshedCustomer.id));
           setPricesCustomer((current) => current?.id === refreshedCustomer.id ? refreshedCustomer : current);
           if (page === "customer-detail") {
-            setCustomerAccountEntries(await api.customers.ledger(refreshedCustomer.id));
             setCustomerTransactionSummary(await api.transactions.summaryForCustomer(refreshedCustomer.id));
           }
           if (page === "customer-detail") {
@@ -214,7 +195,6 @@ export default function App({ currentUser, onLogout }) {
           setSelectedCustomerId("");
           setPricesCustomer(null);
           setCustomerTransactionSummary(null);
-          setCustomerAccountEntries([]);
           setCustomerInvoiceSummary(null);
         }
       }
@@ -447,7 +427,7 @@ export default function App({ currentUser, onLogout }) {
           onRefresh={refreshData}
         />
       ),
-      "low-stock": <LowStock />,
+      "low-stock": <LowStock warehouses={warehouses} />,
       "stock-movements": <StockMovements products={products} warehouses={warehouses} onRefresh={refreshData} />,
       "retail-sales-invoices": (
         <RetailSalesInvoices paymentSummary={invoicePaymentSummary} onRefresh={refreshData} onNavigate={(page) => setPage(page)} onEditInvoice={openInvoiceEditor} />
@@ -465,7 +445,6 @@ export default function App({ currentUser, onLogout }) {
           customer={selectedCustomer}
           invoiceSummary={customerInvoiceSummary}
           transactionSummary={customerTransactionSummary}
-          accountEntries={customerAccountEntries}
           onBack={() => setPage("customers")}
           onOpenPrices={() => {
             setPricesCustomer(selectedCustomer);
@@ -528,7 +507,7 @@ export default function App({ currentUser, onLogout }) {
         />
       ),
 
-      invoices: <AllInvoices invoices={operationInvoices} paymentSummary={invoicePaymentSummary} onRefresh={refreshData} onEdit={openInvoiceEditor} />,
+      invoices: <AllInvoices paymentSummary={invoicePaymentSummary} onRefresh={refreshData} onEdit={openInvoiceEditor} />,
 
       "invoice-create": (
         <InvoiceCreate
@@ -562,15 +541,20 @@ export default function App({ currentUser, onLogout }) {
               <Button
                 key={`${key}-${label}`}
                 className={`nav-item ${page === key ? "active" : ""}`}
-                onClick={() => {
-                  if (key === "logout") { onLogout(); return; }
+                disabled={key === "logout" && loggingOut}
+                onClick={async () => {
+                  if (key === "logout") {
+                    setLoggingOut(true);
+                    try { await onLogout(); } finally { setLoggingOut(false); }
+                    return;
+                  }
                   if (key === "invoice-create" && insideCustomer) setInvoiceForCustomer(true);
                   else if (key !== "invoice-create") setInvoiceForCustomer(false);
                   setPage(key);
                 }}
               >
                 <Icon size={17} />
-                <span>{label}</span>
+                <span>{key === "logout" && loggingOut ? "جارٍ تسجيل الخروج..." : label}</span>
                 {key === "low-stock" && lowStockCount > 0 && <span className="low-stock-nav-badge" aria-label={`${lowStockCount} صنف قرب النفاد`}>{lowStockCount > 99 ? "99+" : lowStockCount}</span>}
               </Button>
             ))}

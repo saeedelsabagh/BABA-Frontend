@@ -55,8 +55,10 @@ export default function DraftInvoices({ paymentSummary = {}, onConfirm, onCancel
   const deleteItem = async (invoice, item) => {
     if (invoice.items.length === 1) return deleteInvoice(invoice);
     if (!window.confirm("حذف الصنف من الفاتورة؟")) return;
+    setBusyId(invoice.id);
     try { await api.invoices.deleteItem(invoice.id, item.id); await onRefresh?.(); await reload(); }
     catch (error) { alert(error.message || "تعذر حذف الصنف"); }
+    finally { setBusyId(null); }
   };
 
   return (
@@ -100,8 +102,8 @@ export default function DraftInvoices({ paymentSummary = {}, onConfirm, onCancel
                         <Button type="button" className="small-icon" title="تعديل الفاتورة" onClick={() => onEditInvoice?.(invoice)}><Pencil size={16} /></Button>
                         <Button type="button" className="small-icon" title="طباعة الفاتورة" onClick={() => printInvoice(invoice)}><Printer size={16} /></Button>
                         <Button type="button" className="small-icon danger-icon" title="حذف الفاتورة" disabled={busy} onClick={() => deleteInvoice(invoice)}><Trash2 size={16} /></Button>
-                        <Button type="button" className="btn-primary" disabled={busy} onClick={() => confirm(invoice)}><Check size={17} /> تأكيد</Button>
-                        <Button type="button" className="btn-secondary" disabled={busy} onClick={() => cancel(invoice)}>إلغاء المسودة</Button>
+                        <Button type="button" className="btn-primary" disabled={busy} onClick={() => confirm(invoice)}><Check size={17} /> {busy ? "جارٍ التنفيذ..." : "تأكيد"}</Button>
+                        <Button type="button" className="btn-secondary" disabled={busy} onClick={() => cancel(invoice)}>{busy ? "جارٍ التنفيذ..." : "إلغاء المسودة"}</Button>
                       </div></TableCell>
                     </TableRow>
                     {expanded && <FormDialog title={`تفاصيل الفاتورة ${invoice.invoiceNumber || invoice.id}`} onClose={() => setExpandedId(null)} maxWidth="lg">
@@ -123,7 +125,7 @@ export default function DraftInvoices({ paymentSummary = {}, onConfirm, onCancel
                                   <TableCell>{money(quantity * Number(item.price || 0))}</TableCell>
                                   <TableCell><div className="row-actions">
                                     <Button type="button" className="small-icon" title="تعديل الصنف" onClick={() => onEditInvoice?.(invoice)}><Pencil size={16} /></Button>
-                                    <Button type="button" className="small-icon danger-icon" title="حذف الصنف" onClick={() => deleteItem(invoice, item)}><Trash2 size={16} /></Button>
+                                    <Button type="button" className="small-icon danger-icon" title={busy ? "جارٍ الحذف..." : "حذف الصنف"} disabled={busy} onClick={() => deleteItem(invoice, item)}><Trash2 size={16} /></Button>
                                   </div></TableCell>
                                 </TableRow>{item.notes && <TableRow className="note-table-row"><TableCell colSpan={6}><strong>ملاحظة الصنف:</strong> {item.notes}</TableCell></TableRow>}</Fragment>;
                               })}

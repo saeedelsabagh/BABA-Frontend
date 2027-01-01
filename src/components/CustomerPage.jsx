@@ -1,4 +1,6 @@
+import { useEffect, useState } from "react";
 import { Button } from "@mui/material";
+import { api } from "../api/baba.jsx";
 import {
   ResponsiveContainer,
   PieChart,
@@ -37,6 +39,18 @@ export default function CustomerPage({
   onOpenPrices,
   onAddInvoice,
 }) {
+  // أول صفحة من ledger/page تكفي للبطاقات: purchasesTotal + currentBalance.
+  const [ledgerSummary, setLedgerSummary] = useState(null);
+  useEffect(() => {
+    setLedgerSummary(null);
+    if (!customer?.id) return undefined;
+    let active = true;
+    api.customers.ledgerPage(customer.id, { page: 0, size: 25 })
+      .then((result) => { if (active) setLedgerSummary(result); })
+      .catch(() => { if (active) setLedgerSummary(null); });
+    return () => { active = false; };
+  }, [customer?.id]);
+
   if (!customer) {
     return (
       <div className="panel empty-state">اختار عميل من صفحة العملاء الأول.</div>
@@ -66,9 +80,13 @@ export default function CustomerPage({
     0,
   );
   const netInvoiceTotal = invoiceTotal - returnTotal;
-  const purchaseTotal = accountEntries.filter((entry) => entry.kind === "PURCHASE")
-    .reduce((sum, entry) => sum + Number(entry.credit || 0), 0);
-  const accountNet = Number(accountEntries.at(-1)?.balance || 0);
+  const purchaseTotal = ledgerSummary
+    ? Number(ledgerSummary.purchasesTotal || 0)
+    : accountEntries.filter((entry) => entry.kind === "PURCHASE")
+      .reduce((sum, entry) => sum + Number(entry.credit || 0), 0);
+  const accountNet = ledgerSummary
+    ? Number(ledgerSummary.currentBalance || 0)
+    : Number(accountEntries.at(-1)?.balance || 0);
   const paidTotal = invoiceSummary ? Number(invoiceSummary.paidTotal || 0) : customerInvoices.reduce(
     (sum, invoice) => sum + Number(invoice.paid || 0),
     0,

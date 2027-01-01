@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Button, Card, CardContent, FormControlLabel, Stack, Switch, Typography } from "@mui/material";
 import { backups, directoryHandle, saveDirectoryHandle, saveVerifiedBackup } from "../api/backups.jsx";
+import InfiniteLoadMore, { useInfiniteList } from "./InfiniteLoadMore.jsx";
 
 const formatSize = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
@@ -70,6 +71,7 @@ export default function BackupManagement({ active, onOpen, accountKey }) {
 
   const chooseDirectory = async () => {
     if (!window.showDirectoryPicker) { setMessage("المتصفح لا يدعم حفظ النسخ تلقائيًا في مجلد. استخدم Chrome أو Edge حديثًا."); return; }
+    setBusy(true);
     try {
       const directory = await window.showDirectoryPicker({ mode: "readwrite" });
       await saveDirectoryHandle(directory, accountKey);
@@ -78,26 +80,34 @@ export default function BackupManagement({ active, onOpen, accountKey }) {
       setMessage("تم تفعيل التنزيل التلقائي لهذا الجهاز.");
       await process(pending, true);
     } catch (error) { setMessage(error.message || "لم يتم اختيار مجلد."); }
+    finally { if (!running.current) setBusy(false); }
   };
 
   const toggleAuto = async (enabled) => {
     if (enabled) return chooseDirectory();
+    setBusy(true);
     try { await backups.preference(false); setAuto(false); autoRef.current = false; }
     catch (error) { setMessage(error.message); }
+    finally { setBusy(false); }
   };
 
   const downloadOne = async (entry) => {
+    setBusy(true);
     let directory = await directoryHandle(accountKey);
     if (!directory || await directory.queryPermission({ mode: "readwrite" }) !== "granted") {
-      if (!window.showDirectoryPicker) { setMessage("المتصفح لا يدعم التنزيل الآمن إلى مجلد. استخدم Chrome أو Edge حديثًا."); return; }
-      directory = await window.showDirectoryPicker({ mode: "readwrite" });
+      if (!window.showDirectoryPicker) { setBusy(false); setMessage("المتصفح لا يدعم التنزيل الآمن إلى مجلد. استخدم Chrome أو Edge حديثًا."); return; }
+      try {
+        directory = await window.showDirectoryPicker({ mode: "readwrite" });
+      } catch (error) { setBusy(false); setMessage(error.message || "لم يتم اختيار مجلد."); return; }
       await saveDirectoryHandle(directory, accountKey);
     }
-    setBusy(true);
     try { await saveVerifiedBackup(entry, directory, accountKey); await refresh(); setMessage("اكتمل الحفظ والتحقق من الملف."); }
     catch (error) { setMessage(error.message || "فشل التنزيل."); }
     finally { setBusy(false); }
   };
+
+  const { visibleItems: visibleBackups, hasMore: hasMoreBackups, loadMore: loadMoreBackups } =
+    useInfiniteList(all, "", 20, 20);
 
   if (!active) return ready && pending.length > 0 ? (
     <Alert severity="info" action={<Button onClick={onOpen}>عرض النسخ</Button>} sx={{ mb: 2 }}>
@@ -115,7 +125,7 @@ export default function BackupManagement({ active, onOpen, accountKey }) {
     </Stack>
     <Typography variant="body2">غير منزّلة على هذا الجهاز: {pending.length}. المتاح بحسب سياسة الاحتفاظ: {all.length} نسخ.</Typography>
     <Stack spacing={1}>
-      {all.map(entry => {
+      {visibleBackups.map(entry => {
         const waiting = pending.some(item => item.name === entry.name);
         return <Card key={entry.name} variant="outlined"><CardContent>
           <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" alignItems={{ sm: "center" }} spacing={1}>
@@ -125,5 +135,6 @@ export default function BackupManagement({ active, onOpen, accountKey }) {
         </CardContent></Card>;
       })}
     </Stack>
+    <InfiniteLoadMore hasMore={hasMoreBackups} onLoadMore={loadMoreBackups} loadedCount={visibleBackups.length} totalCount={all.length} />
   </div>;
 }

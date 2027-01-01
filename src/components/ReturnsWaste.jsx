@@ -1,9 +1,10 @@
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
 import { AlertTriangle, Eye, Pencil, Plus, Printer, RotateCcw, Search, Trash2, X } from "lucide-react";
 import { api } from "../api/baba.jsx";
 import { overStockMessage } from "../stockCheck.jsx";
 import NoteField from "./NoteField.jsx";
+import InfiniteLoadMore, { useBackendInfiniteList } from "./InfiniteLoadMore.jsx";
 
 const today = () => new Date().toISOString().slice(0, 10);
 const money = (value) => `${Number(value || 0).toLocaleString("en-US", { maximumFractionDigits: 20 })} ج.م`;
@@ -20,7 +21,7 @@ function printOperation(operation) {
 }
 
 export default function ReturnsWaste({ products = [], warehouses = [], customers = [], onRefresh }) {
-  const [operations, setOperations] = useState([]);
+  const [summary, setSummary] = useState({ returnsCount: 0, wasteCount: 0, wasteTotalValue: 0 });
   const [tab, setTab] = useState("ALL");
   const [search, setSearch] = useState("");
   const [warehouseFilter, setWarehouseFilter] = useState("");
@@ -33,26 +34,32 @@ export default function ReturnsWaste({ products = [], warehouses = [], customers
   const [customerSearch, setCustomerSearch] = useState("");
   const [productSearch, setProductSearch] = useState("");
   const [busy, setBusy] = useState(false);
-  const [page, setPage] = useState(1);
-  const pageSize = 8;
+  const [deletingId, setDeletingId] = useState(null);
 
-  const reload = async () => setOperations(await api.returnsWaste.list());
-  useEffect(() => { reload().catch((error) => alert(error.message)); }, []);
+  const filterParams = {
+    keyword: search.trim(),
+    type: tab === "ALL" ? undefined : tab,
+    warehouseId: warehouseFilter || undefined,
+    fromDate: fromDate || undefined,
+    toDate: toDate || undefined,
+  };
+  const fetchPage = useCallback((page, size) => api.returnsWaste.page({ ...filterParams, page, size }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [search, tab, warehouseFilter, fromDate, toDate]);
+  const { items: visible, totalCount, hasMore, loading: pageLoading, error: pageError, loadMore, reload: reloadPage } =
+    useBackendInfiniteList(fetchPage, JSON.stringify(filterParams));
 
-  const filtered = useMemo(() => operations.filter((operation) =>
-    (tab === "ALL" || operation.type === tab)
-    && (!warehouseFilter || String(operation.warehouseId) === warehouseFilter)
-    && (!fromDate || operation.operationDate >= fromDate)
-    && (!toDate || operation.operationDate <= toDate)
-    && (!search || `${operation.operationNumber} ${operation.productName} ${operation.productCode || ""} ${operation.customerName || ""} ${operation.referenceNumber || ""} ${operation.notes || ""}`.toLocaleLowerCase("ar-EG").includes(search.trim().toLocaleLowerCase("ar-EG")))
-  ), [operations, tab, warehouseFilter, fromDate, toDate, search]);
+  // Cards are over ALL operations (unfiltered), as before.
+  const loadSummary = useCallback(async () => {
+    try { setSummary(await api.returnsWaste.summary()); } catch { /* cards keep last values */ }
+  }, []);
+  useEffect(() => { loadSummary(); }, [loadSummary]);
+  const reload = useCallback(async () => { await Promise.all([reloadPage(), loadSummary()]); },
+    [reloadPage, loadSummary]);
 
-  useEffect(() => setPage(1), [tab, warehouseFilter, fromDate, toDate, search]);
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
-  const visible = filtered.slice((page - 1) * pageSize, page * pageSize);
-  const wasteTotal = operations.filter((operation) => operation.type === "WASTE").reduce((sum, operation) => sum + Number(operation.totalValue || 0), 0);
-  const returnCount = operations.filter((operation) => operation.type === "RETURN").length;
-  const wasteCount = operations.filter((operation) => operation.type === "WASTE").length;
+  const wasteTotal = Number(summary.wasteTotalValue || 0);
+  const returnCount = Number(summary.returnsCount || 0);
+  const wasteCount = Number(summary.wasteCount || 0);
   const selectedProduct = products.find((product) => String(product.id) === String(form.productId));
   const selectedCustomer = customers.find((customer) => String(customer.id) === String(form.customerId));
   const estimatedUnitPrice = form.type === "RETURN"
@@ -104,8 +111,10 @@ export default function ReturnsWaste({ products = [], warehouses = [], customers
 
   const remove = async (operation) => {
     if (!window.confirm(`حذف عملية ${typeLabel(operation.type)} ${operation.operationNumber} وعكس تأثيرها على المخزون؟`)) return;
+    setDeletingId(operation.id);
     try { await api.returnsWaste.remove(operation.id); await reload(); await onRefresh?.(); }
     catch (error) { alert(error.message || "تعذر حذف العملية."); }
+    finally { setDeletingId(null); }
   };
 
   return <div className="page-stack returns-waste-page" dir="rtl">
@@ -139,17 +148,17 @@ export default function ReturnsWaste({ products = [], warehouses = [], customers
 
       <div className="table-scroll returns-waste-table-scroll"><Table className="returns-waste-table"><TableHead><TableRow><TableCell>#</TableCell><TableCell>رقم العملية</TableCell><TableCell>النوع</TableCell><TableCell>الصنف</TableCell><TableCell>العميل</TableCell><TableCell>رقم الفاتورة / المرجع</TableCell><TableCell>الكمية</TableCell><TableCell>القيمة</TableCell><TableCell>المخزن</TableCell><TableCell>التاريخ</TableCell><TableCell>الإجراءات</TableCell></TableRow></TableHead>
         <TableBody>{visible.map((operation, index) => <Fragment key={operation.id}><TableRow>
-          <TableCell>{(page - 1) * pageSize + index + 1}</TableCell><TableCell><strong>{operation.operationNumber}</strong></TableCell>
+          <TableCell>{index + 1}</TableCell><TableCell><strong>{operation.operationNumber}</strong></TableCell>
           <TableCell><span className={`returns-waste-type ${typeColor(operation.type)}`}>{operation.type === "WASTE" ? <Trash2 size={14} /> : <RotateCcw size={14} />}{typeLabel(operation.type)}</span></TableCell>
           <TableCell><strong>{operation.productName}</strong>{operation.productCode && <small>{operation.productCode}</small>}</TableCell>
           <TableCell>{operation.customerName || "—"}</TableCell><TableCell>{operation.invoiceNumber || operation.referenceNumber || "—"}</TableCell><TableCell>{Number(operation.quantity).toLocaleString("en-US", { maximumFractionDigits: 20 })} {operation.unit}</TableCell>
           <TableCell className={operation.type === "WASTE" ? "returns-waste-money-loss" : ""}>{money(operation.totalValue)}</TableCell><TableCell>{operation.warehouseName}</TableCell><TableCell>{operation.operationDate}</TableCell>
-          <TableCell><div className="returns-waste-actions"><Button title="عرض" aria-label="عرض" onClick={() => setDetails(operation)}><Eye size={17} /></Button><Button title="تعديل" aria-label="تعديل" onClick={() => openEdit(operation)}><Pencil size={17} /></Button><Button title="طباعة" aria-label="طباعة" onClick={() => printOperation(operation)}><Printer size={17} /></Button><Button title="حذف" aria-label="حذف" className="danger" onClick={() => remove(operation)}><Trash2 size={17} /></Button></div></TableCell>
+          <TableCell><div className="returns-waste-actions"><Button title="عرض" aria-label="عرض" onClick={() => setDetails(operation)}><Eye size={17} /></Button><Button title="تعديل" aria-label="تعديل" onClick={() => openEdit(operation)}><Pencil size={17} /></Button><Button title="طباعة" aria-label="طباعة" onClick={() => printOperation(operation)}><Printer size={17} /></Button><Button title={deletingId === operation.id ? "جارٍ حذف العملية..." : "حذف"} aria-label="حذف" className="danger" disabled={deletingId === operation.id} onClick={() => remove(operation)}><Trash2 size={17} /></Button></div></TableCell>
         </TableRow>{operation.notes && <TableRow><TableCell colSpan={11} className="returns-waste-note"><b>ملاحظات العملية:</b> {operation.notes}</TableCell></TableRow>}</Fragment>)}
-          {!visible.length && <TableRow><TableCell colSpan={11} className="empty-state">لا توجد عمليات مطابقة للفلاتر.</TableCell></TableRow>}
+          {!visible.length && <TableRow><TableCell colSpan={11} className="empty-state">{pageError || (pageLoading ? "جارٍ تحميل العمليات..." : "لا توجد عمليات مطابقة للفلاتر.")}</TableCell></TableRow>}
         </TableBody>
       </Table></div>
-      <div className="returns-waste-pagination"><span>عرض {filtered.length ? (page - 1) * pageSize + 1 : 0}–{Math.min(page * pageSize, filtered.length)} من {filtered.length} عملية</span><div><Button disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>‹</Button><strong>{page} / {pageCount}</strong><Button disabled={page >= pageCount} onClick={() => setPage((value) => value + 1)}>›</Button></div></div>
+      <InfiniteLoadMore hasMore={hasMore} onLoadMore={loadMore} loadedCount={visible.length} totalCount={totalCount} />
     </section>
 
     <Dialog open={dialogOpen} onClose={closeDialog} fullWidth maxWidth="md" className="returns-waste-entry-dialog"><form onSubmit={save}>

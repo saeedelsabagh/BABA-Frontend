@@ -22,6 +22,8 @@ export default function Customers({ setCustomers, onOpenCustomer, onRefresh, cur
   const [showForm, setShowForm] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState(null);
   const [form, setForm] = useState(emptyForm);
+  const [saving, setSaving] = useState(false);
+  const [busyCustomerId, setBusyCustomerId] = useState(null);
 
   const fetchCustomerPage = useCallback((page, size) => api.customers.page({
     page, size, keyword: search.trim(), wholesaleOnly: false, includeHidden: currentUser?.role === "ADMIN",
@@ -31,6 +33,7 @@ export default function Customers({ setCustomers, onOpenCustomer, onRefresh, cur
 
   const add = async (e) => {
     e.preventDefault();
+    setSaving(true);
     try {
       const payload = {
         name: form.name.trim(),
@@ -65,6 +68,8 @@ export default function Customers({ setCustomers, onOpenCustomer, onRefresh, cur
       }
     } catch (error) {
       alert(error.message || "تعذر حفظ بيانات العميل. حاول مرة أخرى.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -98,6 +103,7 @@ export default function Customers({ setCustomers, onOpenCustomer, onRefresh, cur
 
   const remove = async (id) => {
     if (!window.confirm("إخفاء العميل من القائمة؟ ستبقى فواتيره ومعاملاته وسجلاته محفوظة، ويمكن استرجاعه لاحقًا.")) return;
+    setBusyCustomerId(id);
     try {
       await api.customers.remove(id);
       setCustomers((prev) => prev.filter((customer) => customer.id !== id));
@@ -105,14 +111,18 @@ export default function Customers({ setCustomers, onOpenCustomer, onRefresh, cur
       await reload();
     } catch (error) {
       alert(error.message || "تعذر حذف العميل. حاول مرة أخرى.");
+    } finally {
+      setBusyCustomerId(null);
     }
   };
   const restoreCustomer = async (id) => {
+    setBusyCustomerId(id);
     try {
       await api.customers.restore(id);
       await reload();
       await onRefresh?.();
     } catch (error) { alert(error.message || "تعذر استرجاع العميل."); }
+    finally { setBusyCustomerId(null); }
   };
 
   return (
@@ -135,7 +145,7 @@ export default function Customers({ setCustomers, onOpenCustomer, onRefresh, cur
       </div>
 
       {showForm && (
-        <FormDialog title={editingCustomer ? "تعديل بيانات العميل" : "إضافة عميل جديد"} onClose={cancelForm}><form className="panel form-grid customers-form" onSubmit={add}>
+        <FormDialog title={editingCustomer ? "تعديل بيانات العميل" : "إضافة عميل جديد"} onClose={cancelForm} busy={saving}><form className="panel form-grid customers-form" onSubmit={add}>
           <label>
             اسم العميل
             <MuiInput
@@ -229,13 +239,14 @@ export default function Customers({ setCustomers, onOpenCustomer, onRefresh, cur
             <span><strong>هذا العميل خاص بالأدمن</strong><small>العامل لن يرى العميل أو فواتيره أو معاملاته أو بياناته المرتبطة.</small></span>
           </label>}
           <div className="form-actions customers-form-actions">
-            <Button type="submit" className="btn-primary">
-              {editingCustomer ? "حفظ التعديلات" : "حفظ العميل"}
+            <Button type="submit" className="btn-primary" disabled={saving}>
+              {saving ? "جارٍ الحفظ..." : editingCustomer ? "حفظ التعديلات" : "حفظ العميل"}
             </Button>
 
             <Button
               type="button"
               className="btn-secondary"
+              disabled={saving}
               onClick={cancelForm}
             >
               <X size={17} />
@@ -329,12 +340,13 @@ export default function Customers({ setCustomers, onOpenCustomer, onRefresh, cur
                       )}
 
                       {currentUser?.role === "ADMIN" && (customer.visible === false ? <Button
-                        type="button" className="btn-secondary" onClick={(event) => { event.stopPropagation(); restoreCustomer(customer.id); }}
-                      >استرجاع</Button> : <Button
+                        type="button" className="btn-secondary" disabled={busyCustomerId === customer.id} onClick={(event) => { event.stopPropagation(); restoreCustomer(customer.id); }}
+                      >{busyCustomerId === customer.id ? "جارٍ الاسترجاع..." : "استرجاع"}</Button> : <Button
                         type="button"
                         className="small-icon danger-icon"
-                        title="إخفاء العميل"
+                        title={busyCustomerId === customer.id ? "جارٍ إخفاء العميل..." : "إخفاء العميل"}
                         aria-label="إخفاء العميل"
+                        disabled={busyCustomerId === customer.id}
                         onClick={(event) => { event.stopPropagation(); remove(customer.id); }}
                       >
                         <Trash2 size={19} />
