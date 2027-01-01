@@ -36,15 +36,22 @@ export function installButtonActionGuard() {
     };
     activeButtons.set(button, action);
     currentClick = action;
-    queueMicrotask(() => {
+    // Defer to a macrotask, NOT a microtask: a submit button's form
+    // submission (its activation behavior) runs after the click dispatch
+    // finishes, and disabling the button in a microtask cancels that
+    // submission before it starts, so the form never sends anything.
+    // A zero timer runs after the submission has begun, and keeping
+    // currentClick set until then lets the submit handler's request
+    // register with this action via beginButtonRequest. Repeat clicks
+    // in the meantime are already blocked by activeButtons above.
+    setTimeout(() => {
       if (currentClick === action) currentClick = null;
       action.clickFinished = true;
       button.setAttribute("data-action-pending", "true");
       button.setAttribute("aria-disabled", "true");
-      // Real disabled, not just aria. Applied after the click handlers ran
-      // (microtask) so the action itself still fires. If the handler's own
-      // state (e.g. saving) already disabled the button, that disabling
-      // belongs to React and releaseIfReady must not undo it.
+      // Real disabled, not just aria. If the handler's own state (e.g.
+      // saving) already disabled the button, that disabling belongs to
+      // React and releaseIfReady must not undo it.
       if (!button.disabled) {
         button.disabled = true;
         action.ownsDisabled = true;
